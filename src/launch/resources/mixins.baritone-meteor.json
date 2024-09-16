@@ -27,7 +27,8 @@
     "MixinPlayerController",
     "MixinRenderPipelines",
     "MixinScreen",
-    "MixinWorldRenderer"
+    "MixinWorldRenderer",
+    "MixinVec3i"
   ],
   "mixins": [
   ],
