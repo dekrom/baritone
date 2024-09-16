@@ -28,7 +28,8 @@
     "MixinRenderPipelines",
     "MixinRenderType",
     "MixinScreen",
-    "MixinWorldRenderer"
+    "MixinWorldRenderer",
+    "MixinVec3i"
   ],
   "mixins": [
   ],
