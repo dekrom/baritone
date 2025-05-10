@@ -56,7 +56,7 @@ public final class BlockStateInterfaceAccessWrapper implements BlockGetter {
 
     @Override
     public int getHeight() {
-        return bsi.world.getMaxY();
+        return bsi.world.getHeight();
     }
 
     @Override
