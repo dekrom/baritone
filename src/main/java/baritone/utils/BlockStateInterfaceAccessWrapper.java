@@ -56,12 +56,12 @@ public final class BlockStateInterfaceAccessWrapper implements BlockGetter {
 
     @Override
     public int getHeight() {
-        return 255;
+        return bsi.world.getMaxY();
     }
 
     @Override
     public int getMinY() {
-        return 0;
+        return bsi.world.getMinY();
     }
 
 }
