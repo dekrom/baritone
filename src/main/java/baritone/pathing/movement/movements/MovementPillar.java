@@ -222,11 +222,7 @@ public class MovementPillar extends Movement {
                 return state.setStatus(MovementStatus.UNREACHABLE);
             }
 
-
             state.setInput(Input.SNEAK, true);
-//            if (ctx.player().position().y > dest.getY() || ctx.player().position().y < src.getY() + 0.2D) {
-//                state.setInput(Input.SNEAK, true); // delay placement by 1 tick for ncp compatibility
-//            }
             // since (lower down) we only right click once player.isSneaking, and that happens the tick after we request to sneak
 
             double diffX = ctx.player().position().x - (dest.getX() + 0.5);
