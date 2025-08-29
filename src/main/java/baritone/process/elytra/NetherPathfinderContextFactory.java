@@ -19,7 +19,6 @@ package baritone.process.elytra;
 
 import baritone.Baritone;
 import baritone.api.pathing.elytra.IElytraContextFactory;
-import baritone.api.pathing.elytra.IElytraPathfinderContext;
 import baritone.api.utils.IPlayerContext;
 
 import java.nio.file.Path;
