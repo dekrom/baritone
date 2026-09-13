@@ -64,7 +64,6 @@ public final class NetherPathfinderContext implements IElytraPathFinder {
             throw new RuntimeException(ex);
         }
     }
-    private static final BlockState AIR_BLOCK_STATE = Blocks.AIR.defaultBlockState();
     // This lock must be held while there are active pointers to chunks in java,
     // but we just hold it for the entire tick so we don't have to think much about it.
     public final ReentrantReadWriteLock rwl = new ReentrantReadWriteLock();
@@ -162,7 +161,7 @@ public final class NetherPathfinderContext implements IElytraPathFinder {
                 event.getBlocks().forEach(pair -> {
                     BlockPos pos = pair.first().below(minY);
                     if (pos.getY() < 0 || pos.getY() >= 384) return;
-                    boolean isSolid = pair.second() != AIR_BLOCK_STATE;
+                    boolean isSolid = !pair.second().isAir();
                     Octree.setBlock(ptr, pos.getX() & 15, pos.getY(), pos.getZ() & 15, isSolid);
                 });
             } finally {
