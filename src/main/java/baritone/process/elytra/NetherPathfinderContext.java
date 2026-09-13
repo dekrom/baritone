@@ -63,7 +63,6 @@ public final class NetherPathfinderContext implements IElytraPathFinder {
             throw new RuntimeException(ex);
         }
     }
-    private static final BlockState AIR_BLOCK_STATE = Blocks.AIR.defaultBlockState();
     // blocks per 16x16x16 section (replaces LevelChunkSection.SECTION_SIZE, removed from vanilla in 26.x)
     private static final int SECTION_SIZE = 16 * 16 * 16;
     // This lock must be held while there are active pointers to chunks in java,
@@ -163,7 +162,7 @@ public final class NetherPathfinderContext implements IElytraPathFinder {
                 event.getBlocks().forEach(pair -> {
                     BlockPos pos = pair.first().below(minY);
                     if (pos.getY() < 0 || pos.getY() >= 384) return;
-                    boolean isSolid = pair.second() != AIR_BLOCK_STATE;
+                    boolean isSolid = !pair.second().isAir();
                     Octree.setBlock(ptr, pos.getX() & 15, pos.getY(), pos.getZ() & 15, isSolid);
                 });
             } finally {
