@@ -64,6 +64,7 @@ import java.util.*;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.*;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.UnaryOperator;
 
 import static baritone.utils.BaritoneMath.fastCeil;
@@ -738,7 +739,16 @@ public final class ElytraBehavior implements Helper {
 
             final SolverContext context = this.new SolverContext(true);
             this.solver = this.solverExecutor.submit(() -> {
-                npfContext.acquireReadLock();
+                // a path search holds the write lock for as long as it runs (up to its 3 second timeout), so there is
+                // no getting in before it ends. lock() would sit here uninterruptibly for the rest of the search, so
+                // park in 100us steps and take the read lock the moment it is free (tryLock also cuts in front of
+                // chunk packs queued for the write lock), and give up as soon as the tick that's waiting cancels us
+                while (!npfContext.tryAcquireReadLock()) {
+                    if (Thread.interrupted()) {
+                        return null; // the tick gave up on us
+                    }
+                    LockSupport.parkNanos(100_000L);
+                }
                 try {
                     return this.solveAngles(context);
                 } finally {
