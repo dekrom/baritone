@@ -27,6 +27,7 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
+import it.unimi.dsi.fastutil.longs.LongSets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.ChunkPos;
@@ -91,6 +92,11 @@ public final class CachedWorld implements ICachedWorld, Helper {
      * A map of all of the cached regions.
      */
     private final Long2ObjectMap<CachedRegion> cachedRegions = new Long2ObjectOpenHashMap<>();
+
+    /**
+     * Regions with a background load already on the way, see tryLoadFromDiskAsync
+     */
+    private final LongSet pendingLoads = LongSets.synchronize(new LongOpenHashSet());
 
     /**
      * The directory that the cached region files are saved to
@@ -482,6 +488,22 @@ public final class CachedWorld implements ICachedWorld, Helper {
 
     public void tryLoadFromDisk(int regionX, int regionZ) {
         getOrCreateRegion(regionX, regionZ);
+    }
+
+    // ExploreProcess asks about every chunk it's considering every tick, and each one in a region that isn't loaded
+    // yet used to get its own executor task (and its own thread, the executor doesn't queue). one per region is plenty
+    public void tryLoadFromDiskAsync(int regionX, int regionZ) {
+        long id = getRegionID(regionX, regionZ);
+        if (!pendingLoads.add(id)) {
+            return;
+        }
+        Baritone.getExecutor().execute(() -> {
+            try {
+                getOrCreateRegion(regionX, regionZ);
+            } finally {
+                pendingLoads.remove(id);
+            }
+        });
     }
 
     /**
