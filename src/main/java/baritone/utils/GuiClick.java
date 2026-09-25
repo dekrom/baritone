@@ -74,14 +74,16 @@ public class GuiClick extends Screen implements Helper {
         Vec3 near = toWorld(mx, my, 0);
         Vec3 far = toWorld(mx, my, 1); // "Use 0.945 that's what stack overflow says" - leijurv
 
+        BlockPos mouseOver = null;
         if (near != null && far != null) {
             Vec3 viewerPos = new Vec3(PathRenderer.posX(), PathRenderer.posY(), PathRenderer.posZ());
             LocalPlayer player = BaritoneAPI.getProvider().getPrimaryBaritone().getPlayerContext().player();
             HitResult result = player.level().clip(new ClipContext(near.add(viewerPos), far.add(viewerPos), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
             if (result != null && result.getType() == HitResult.Type.BLOCK) {
-                currentMouseOver = ((BlockHitResult) result).getBlockPos();
+                mouseOver = ((BlockHitResult) result).getBlockPos();
             }
         }
+        currentMouseOver = mouseOver;
         super.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
     }
 
