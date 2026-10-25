@@ -356,17 +356,17 @@ public final class ElytraBehavior implements Helper {
                 return;
             }
             final BetterBlockPos rangeStart = path.get(rangeStartIncl);
-            if (!ElytraBehavior.this.passable(rangeStart.x, rangeStart.y, rangeStart.z, false)) {
+            if (!ElytraBehavior.this.passable(npfContext.getBoi(), rangeStart.x, rangeStart.y, rangeStart.z)) {
                 // the node closest to us is now inside a block, so the terrain changed since this path was computed
                 final BetterBlockPos feet = ctx.playerFeet();
-                if (!ElytraBehavior.this.passable(feet.x, feet.y, feet.z, false)) {
+                if (!ElytraBehavior.this.passable(npfContext.getBoi(), feet.x, feet.y, feet.z)) {
                     // we're inside a block ourselves, recalculating from here can't succeed. while flying that
                     // means the cache is wrong about where we are, so refresh it
                     repackNearPlayer("the cache has us inside a block");
                     return;
                 }
                 int rejoin = rangeEndExcl - 1;
-                while (rejoin > rangeStartIncl && !ElytraBehavior.this.passable(path.get(rejoin).x, path.get(rejoin).y, path.get(rejoin).z, false)) {
+                while (rejoin > rangeStartIncl && !ElytraBehavior.this.passable(npfContext.getBoi(), path.get(rejoin).x, path.get(rejoin).y, path.get(rejoin).z)) {
                     rejoin--;
                 }
                 final var wallDest = destinationFixed();
@@ -655,7 +655,7 @@ public final class ElytraBehavior implements Helper {
         // ctx AND context???? :DDD
         // Before the path check: everything the solver simulates goes through passable(), and the lava escape
         // solves without a path
-        this.bsi = new BlockStateInterface(ctx);
+        this.bsi = new BlockStateInterface(ctx, true);
 
         final List<BetterBlockPos> path = this.pathManager.getPath();
         if (path.isEmpty()) {
@@ -1059,6 +1059,9 @@ public final class ElytraBehavior implements Helper {
         public final boolean hasFireworks;
         public final FireworkBoost boost;
         public final IAimProcessor aimProcessor;
+        // the solver thread and the game thread can both be solving, neither lookup is safe to share between them
+        public final BlockStateInterface bsi;
+        public final BlockStateOctreeInterface boi;
 
         /**
          * Creates a new SolverContext using the current state of the path, player, and firework boost at the time of
@@ -1103,6 +1106,9 @@ public final class ElytraBehavior implements Helper {
                 aim.advance(1);
             }
             this.aimProcessor = aim;
+
+            this.bsi = ElytraBehavior.this.bsi;
+            this.boi = ElytraBehavior.this.npfContext.getBoi();
         }
 
         @Override
@@ -1501,7 +1507,7 @@ public final class ElytraBehavior implements Helper {
             for (int x = xmin; x < xmax; x++) {
                 for (int y = ymin; y < ymax; y++) {
                     for (int z = zmin; z < zmax; z++) {
-                        if (!this.passable(x, y, z, context.ignoreLava)) {
+                        if (!this.passable(context, x, y, z)) {
                             // displacement only covers the ticks before the impact
                             return stopOnImpact ? displacement : null;
                         }
@@ -1571,14 +1577,20 @@ public final class ElytraBehavior implements Helper {
         return new Vec3(motionX, motionY, motionZ);
     }
 
-    // any call to this must be done with the lock held
-    private boolean passable(int x, int y, int z, boolean ignoreLava) {
-        if (ignoreLava) {
-            final BlockState state = this.bsi.get0(x, y, z);
+    // any call to these must be done with the lock held
+    private boolean passable(SolverContext context, int x, int y, int z) {
+        if (context.ignoreLava) {
+            final BlockState state = context.bsi.get0(x, y, z);
             return state.getBlock() instanceof AirBlock || MovementHelper.isLava(state);
-        } else {
-            return passable(x, y, z);
         }
+        return passable(context.boi, x, y, z);
+    }
+
+    private boolean passable(BlockStateOctreeInterface boi, int x, int y, int z) {
+        if (y >= ctx.world().getMaxY() || y < ctx.world().getMinY()) {
+            return true;
+        }
+        return npfContext.passable(boi, x, y, z);
     }
 
     private void tickInventoryTransactions() {
@@ -1701,12 +1713,5 @@ public final class ElytraBehavior implements Helper {
         }
 
         return npfContext.raytrace(count, src, dst, visibility);
-    }
-
-    public boolean passable(int x, int y, int z) {
-        if(y >= ctx.world().getMaxY() || y < ctx.world().getMinY()) {
-            return true;
-        }
-        return npfContext.passable(x, y, z);
     }
 }
