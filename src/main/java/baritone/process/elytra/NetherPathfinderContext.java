@@ -85,7 +85,6 @@ public final class NetherPathfinderContext implements IElytraPathFinder {
     private final ExecutorService readExecutor = Executors.newSingleThreadExecutor();
     private final ResourceKey<Level> dimension;
     final int minY;
-    private final BlockStateOctreeInterface boi;
 
     public NetherPathfinderContext(long seed, Path cache, Level world) {
         this.dimension = world.dimension();
@@ -99,7 +98,6 @@ public final class NetherPathfinderContext implements IElytraPathFinder {
         this.maxHeight = height;
         this.context = NetherPathfinder.newContext(seed, cache != null ? cache.toString() : null, dim, height, Baritone.settings().elytraCustomAllocator.value);
         this.seed = seed;
-        this.boi = new BlockStateOctreeInterface(this);
     }
 
     public boolean hasChunk(ChunkPos pos) {
@@ -129,7 +127,6 @@ public final class NetherPathfinderContext implements IElytraPathFinder {
         this.executeWrite(() -> {
             writeLock.lock();
             try {
-                this.boi.chunkPtr = 0L;
                 NetherPathfinder.cullFarChunks(this.context, chunkX, chunkZ, maxDistanceBlocks);
             } finally {
                 writeLock.unlock();
@@ -146,8 +143,6 @@ public final class NetherPathfinderContext implements IElytraPathFinder {
             if (chunk != null) {
                 writeLock.lock();
                 try {
-                    // we might free this chunk
-                    this.boi.chunkPtr = 0L;
                     long ptr = NetherPathfinder.allocateAndInsertChunk(this.context, chunk.getPos().x(), chunk.getPos().z());
                     writeChunkData(chunk, ptr);
                 } finally {
@@ -331,11 +326,18 @@ public final class NetherPathfinderContext implements IElytraPathFinder {
      * solver's innermost loop and taking it again per block would cost more than the call itself.
      * {@link #destroyed} is set under the write lock, so it cannot flip while a caller is inside.
      */
-    public boolean passable(int x, int y, int z) {
+    public boolean passable(BlockStateOctreeInterface boi, int x, int y, int z) {
         if (this.destroyed) {
             return false;
         }
-        return !this.boi.get0(x, y, z);
+        return !boi.get0(x, y, z);
+    }
+
+    /**
+     * A new octree view with its own chunk cache, for one thread to use during one hold of the read lock.
+     */
+    public BlockStateOctreeInterface getBoi() {
+        return new BlockStateOctreeInterface(this);
     }
 
     public void cancel() {
@@ -379,7 +381,6 @@ public final class NetherPathfinderContext implements IElytraPathFinder {
         writeLock.lock();
         try {
             this.destroyed = true;
-            this.boi.chunkPtr = 0L;
             NetherPathfinder.freeContext(this.context);
         } finally {
             writeLock.unlock();
