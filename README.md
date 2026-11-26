@@ -168,8 +168,8 @@ of it in the form 26.2 flies.
   and flew into terrain the raytraces never saw. The box is now extended towards the motion, which
   covers the full swept volume in every direction.
 - **A solver wait without a limit.** A cancelled or restarted engage could wait forever on a solver
-  run that never got scheduled, hanging `#elytra` until a restart; the wait is bounded to five ticks
-  and the solution is recomputed on the spot when it runs out.
+  run that never got scheduled, hanging `#elytra` until a restart; the game thread no
+  longer waits on the solver at all: this branch now runs upstream's non-blocking solver.
 - **A path failure reported from the wrong thread.** When the pathfinder could not find a path it
   reported back from its own worker thread straight into the state the game thread owns. It is
   handed to the game thread first now.
@@ -325,7 +325,9 @@ thread-safe `ToolSet` cache, the region cache).
   it instead of avoiding it; with Frost Walker boots on, magma is walked over without sneaking and
   costed as plain walking, and the enchantment only counts in the slot it works in.
 - **Elytra.** Cutting loops out of a path kept the wrong end of it (A B C B D C became A B D). The
-  landing search treats cave air as air. The current path is readable through the API
+  landing search treats cave air as air. It also searches outward from the player:
+  seeded only at the goal block, it never found a spot when that block was solid (a `#goal x z`
+  aims at y 64), and the player circled until the rockets ran out. The current path is readable through the API
   (`IElytraProcess.getPath()`).
 - **Block positions hash the same.** Every `Vec3i` hashes like a `BetterBlockPos` now, so an equal
   `BlockPos` and `BetterBlockPos` no longer land in different hash buckets. The overwrite is global:
