@@ -1129,6 +1129,11 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
             final BetterBlockPos target = isChunkLoaded(dest) ? dest : origin;
             this.queue = new PriorityQueue<>(Comparator.<BetterBlockPos>comparingInt(pos -> (pos.x - target.x) * (pos.x - target.x) + (pos.z - target.z) * (pos.z - target.z)).thenComparingInt(pos -> -pos.y));
             this.queue.add(target);
+            // #goal x z flies to y 64, which is often solid: a search seeded only there drains on the first tick
+            // and restarts every tick, circling until the rockets run out. Flood from where the player is as well
+            if (!origin.equals(target) && this.visited.add(origin)) {
+                this.queue.add(origin);
+            }
         }
 
         private boolean isCompatible(BetterBlockPos start, boolean useHeightmap) {
