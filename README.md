@@ -240,6 +240,63 @@ world stops matching the path.
 - **`#mine` stopped picking up items.** Upstream's #5058 resolved loot tables through the client's
   registries, which never contain them, so every block had no drops. Reverted, as upstream did.
 
+### Later upstream changes
+
+Upstream Baritone's work since the last release is carried here too, with the fixes above kept
+wherever the two meet. New settings are off unless a default is given.
+
+- **A faster search.** The A\* loop considers more movements per second: the dimension bounds and
+  world border are read once per calculation instead of per block, the open set is a primitive
+  heap, every block state carries its pathing flags in a field of its own (a new mixin on
+  `BlockState`), the search thread has a 64k-entry position cache in front of the chunk lookup, and
+  mining costs are remembered per position. Upstream measures 1.2 to 1.6 times the nodes per second.
+  Those caches only exist while a search runs, which also closes a race between the game thread and
+  the search thread. The fork's build height fix stays: a path may still end standing on the
+  topmost block.
+- **Equal positions hash the same.** `Vec3i.hashCode` is overwritten with `BetterBlockPos`'s hash,
+  so a `BlockPos` and a `BetterBlockPos` for the same spot no longer end up as two entries of one
+  hash map. It applies to every `BlockPos` in the game, not just Baritone's.
+- **Cache loads.** A region loads about three times faster: buffered streams and a height map worked
+  out a word at a time. The files are byte for byte the same, and the atomic save is unchanged.
+  `#explore` queues one background load per region instead of a thread per chunk per tick. The
+  block scanner stops at the hit limit in each chunk, reads palettes directly, and no longer throws
+  when the game resizes a section in the middle of a scan.
+- **Doors.** Most movements, diagonals included, open doors on the way; passability follows the
+  door's hinge and facing; falling out of a doorway no longer derails the path executor.
+- **New ways to move.** `headHitters` sprint-jumps under low ceilings for the jump's speed boost,
+  and `headHittersDiagonal` (default on) extends it to diagonals. `sprintJumping` sprint-jumps along
+  straight stretches, up single steps and down small hills, each jump simulated first to land back
+  on the path without fall damage; `sprintJumpingDiagonals` (default on) extends it to flat
+  diagonals. `allowSwimming` swims along the surface at sprint-swim speed instead of wading along
+  the bottom, and prices water that way; its `Entity` and `Player` hooks are always installed and do
+  nothing with the setting off.
+- **Movement fixes.** Sneaking was slowed twice, once by Baritone and once by vanilla. Waterlogged
+  blocks with a solid top, such as top slabs, are floors rather than water. `jumpPenalty` applies
+  to diagonal ascents. Swimming past a vine no longer gets stuck on it. With Frost Walker boots,
+  walking over magma no longer sneaks and costs a plain walk, and the enchantment only counts in the
+  slot it works in.
+- **Elytra.** Cutting loops out of a path could drop the path's end: A B C B D C came out as A B D.
+  The landing search treats cave air as air (upstream has this on 1.21.4 only so far). The obstacle
+  check stops casting rays once one path node is visible. A cancelled solver no longer waits behind
+  a queued writer for the pathfinder lock.
+- **Mining and farming.** `mineDropsConsiderSilkTouch` (default **on**) makes `#mine` also go for
+  what a block drops under Silk Touch, stone for stone and the ore block for an ore, with block state
+  selectors kept. `farmWaitForGrowth` keeps `#farm` running while nothing is ripe yet.
+- **Smaller fixes.** The pickaxe and throwaway hotbar swaps only happen while pathing. `#resume` no
+  longer unpauses the builder while reporting "Not paused", and the builder keeps a held sneak while
+  it picks a block to break. `#follow`, the builder's goal assembly and the get-to-block rescan lost
+  their quadratic or lock-holding parts, and legit mining no longer redoes ores it already knows.
+  `#tunnel` parses its arguments, `#eta` uses fitting units, `#sel` pastes from the clipboard under
+  the right name, tab completion finds modded ids typed without a namespace, `GuiClick` stops
+  highlighting over the void, `VarInt` serialises correctly, the explore filter file is closed after
+  reading, and `GoalAxis.equals(null)` returns false. On 26.3 the render staging buffers are
+  finished once per frame rather than after every overlay.
+
+Upstream has also replaced the native nether-pathfinder with a Java port. This fork still flies on
+the native library, with the fixes above, and has not taken the port. Left out on purpose as well:
+upstream's unboxed `ToolSet` cache, which would replace the concurrent one the pathing thread
+relies on.
+
 ## Building
 
 Java 21 for the `1.21.x` branches, Java 25 for `26.x` (see the table above).
