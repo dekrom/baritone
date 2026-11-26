@@ -165,8 +165,8 @@ below was re-applied on top of it in the form 26.2 flies.
   from its worker thread, and the process reset itself right there — behavior, goal, takeoff state —
   while the game thread was reading the same fields. The reset runs on the game thread now.
 - **Changing goals quickly could hang the tick.** Each tick waited on the previous tick's solver
-  run; one that never got scheduled was waited on forever. The wait is capped at a quarter of a
-  second, after which the solution is recomputed in place.
+  run; one that never got scheduled was waited on forever. The game thread no longer waits on the
+  solver at all: this branch now runs upstream's non-blocking solver.
 - **The collision check looked the wrong way.** The flight simulation grew the hitbox by the tick's
   motion with `inflate`, which for a negative component (west, north, or down) grows the box on the
   opposite side, so those ticks tested the blocks behind the player and missed the ones ahead. The
