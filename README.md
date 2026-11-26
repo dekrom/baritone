@@ -165,8 +165,8 @@ below was re-applied on top of it in the form 26.2 flies.
   failed calculation from its own worker thread, and the process reset itself right there, touching
   state only the game thread owns. The reset is handed to the game thread now.
 - **Changing goals quickly could hang the game.** The solver's result was waited for without a
-  limit, and when goals changed fast enough the run being waited on never got executed. The wait
-  is bounded at a quarter of a second.
+  limit, and when goals changed fast enough the run being waited on never got executed. The game
+  thread no longer waits on the solver at all: this branch now runs upstream's non-blocking solver.
 - **The collision sweep missed half the motion.** The hitbox was grown by the motion vector with
   `inflate`, which for a negative component grows the wrong side, so when flying down, north or
   west the swept box never reached where the tick ends. It now covers the start and the end of the
