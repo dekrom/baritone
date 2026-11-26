@@ -167,7 +167,8 @@ below was re-applied on top of it in the form 26.2 flies.
   and a block the box had flown clean over was reported as a hit. The box is extended in the
   direction of travel now, so it covers everything between here and the next position.
 - **Changing goals quickly.** The game thread could wait forever on a solver run that would never
-  get scheduled; the wait is bounded now. A goal outside the world while flying threw an exception
+  get scheduled; the game thread no longer waits on the solver at all (upstream's non-blocking
+  solver, which this branch now runs). A goal outside the world while flying threw an exception
   instead of saying why it was refused, and a failed path calculation tore the process down from the
   pathfinder's worker thread, racing whatever the game thread was doing with it; both go through the
   game thread now.
