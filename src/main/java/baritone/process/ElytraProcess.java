@@ -142,7 +142,7 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
                 logDirect("Nether seed changed, recalculating path");
                 this.resetState();
             }
-            if (predictingTerrain != Baritone.settings().elytraPredictTerrain.value && ctx.player().level.dimension() == Level.NETHER) {
+            if (predictingTerrain != Baritone.settings().elytraPredictTerrain.value && ctx.player().level().dimension() == Level.NETHER) {
                 logDirect("elytraPredictTerrain setting changed, recalculating path from scratch");
                 predictingTerrain = Baritone.settings().elytraPredictTerrain.value;
                 this.resetState();
@@ -152,19 +152,19 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
                 allowTight = Baritone.settings().elytraAllowTightSpaces.value;
                 this.resetState();
             }
+            if (allowAboveBuildLimit != Baritone.settings().elytraAllowAboveBuildLimit.value) {
+                logDirect("elytraAllowAboveBuildLimit setting changed, recalculating path from scratch");
+                allowAboveBuildLimit = Baritone.settings().elytraAllowAboveBuildLimit.value;
+                this.resetState();
+            }
+            if (allowAboveRoof != Baritone.settings().elytraAllowAboveRoof.value && ctx.player().level().dimension() == Level.NETHER) {
+                logDirect("elytraAllowAboveRoof setting changed, recalculating path from scratch");
+                allowAboveRoof = Baritone.settings().elytraAllowAboveRoof.value;
+                this.resetState();
+            }
         } catch (IllegalArgumentException e) {
             logDirect(e.getMessage(), ChatFormatting.RED);
             return new PathingCommand(null, PathingCommandType.CANCEL_AND_SET_GOAL);
-        }
-        if (allowAboveBuildLimit != Baritone.settings().elytraAllowAboveBuildLimit.value) {
-            logDirect("elytraAllowAboveBuildLimit setting changed, recalculating path from scratch");
-            allowAboveBuildLimit = Baritone.settings().elytraAllowAboveBuildLimit.value;
-            this.resetState();
-        }
-        if (allowAboveRoof != Baritone.settings().elytraAllowAboveRoof.value && ctx.player().level.dimension() == Level.NETHER) {
-            logDirect("elytraAllowAboveRoof setting changed, recalculating path from scratch");
-            allowAboveRoof = Baritone.settings().elytraAllowAboveRoof.value;
-            this.resetState();
         }
 
         this.behavior.onTick();
@@ -418,7 +418,7 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
             return;
         }
         this.onLostControl(false);
-        this.predictingTerrain = ctx.player().level.dimension() == Level.NETHER && Baritone.settings().elytraPredictTerrain.value;
+        this.predictingTerrain = ctx.player().level().dimension() == Level.NETHER && Baritone.settings().elytraPredictTerrain.value;
         this.allowTight = Baritone.settings().elytraAllowTightSpaces.value;
         this.allowAboveBuildLimit = Baritone.settings().elytraAllowAboveBuildLimit.value;
         this.allowAboveRoof = Baritone.settings().elytraAllowAboveRoof.value;
