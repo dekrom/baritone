@@ -742,10 +742,10 @@ public final class ElytraBehavior implements Helper {
 
             final SolverContext context = this.new SolverContext(true);
             this.solver = this.solverExecutor.submit(() -> {
-                // a path search holds the read lock for up to 10 seconds, and a chunk waiting to be packed queues for
-                // the write lock behind it. lock() won't cut in front of a queued writer, so this used to sit here for
-                // the whole search while every tick cancelled it and did the full solve on the main thread instead
-                // tryLock does cut in line, and the writer is stuck behind the search either way so it loses nothing
+                // a path search holds the write lock for as long as it runs (up to the 3 second calculation timeout),
+                // so there is no read lock to be had until it ends. lock() used to sit here for the whole search while
+                // every tick cancelled it and did the full solve on the main thread instead. poll in 100 microsecond
+                // steps instead, and stop as soon as the tick that cancels us interrupts the wait
                 while (!npfContext.tryAcquireReadLock()) {
                     if (Thread.interrupted()) {
                         return null; // the tick gave up on us
