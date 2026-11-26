@@ -273,7 +273,9 @@ flies on the native nether-pathfinder: upstream's Java port of it is not part of
 - **Frost Walker.** With Frost Walker boots on, magma is walked over without sneaking and costed as
   plain walking, and the enchantment only counts in the slot it works in.
 - **Elytra.** Cutting loops out of a path kept the wrong end of it (A B C B D C became A B D). The
-  landing search treats cave air as air.
+  landing search treats cave air as air. It also searches outward from the player:
+  seeded only at the goal block, it never found a spot when that block was solid (a `#goal x z`
+  aims at y 64), and the player circled until the rockets ran out.
 - **Block positions hash the same.** Every `Vec3i` hashes like a `BetterBlockPos` now, so an equal
   `BlockPos` and `BetterBlockPos` no longer land in different hash buckets. The overwrite is global:
   it also reaches the integrated server of a singleplayer or LAN-hosted world, where vanilla's
