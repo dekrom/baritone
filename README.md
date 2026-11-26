@@ -280,7 +280,9 @@ wherever the two meet. New settings are off unless a default is given.
   walking over magma no longer sneaks and costs a plain walk, and the enchantment only counts in the
   slot it works in.
 - **Elytra.** Cutting loops out of a path could drop the path's end: A B C B D C came out as A B D.
-  The landing search treats cave air as air (upstream has this on 1.21.4 only so far). The obstacle
+  The landing search treats cave air as air (upstream has this on 1.21.4 only so far), and also
+  searches outward from the player: seeded only at the goal block, it never found a spot when that
+  block was solid (a `#goal x z` aims at y 64), and the player circled until the rockets ran out. The obstacle
   check stops casting rays once one path node is visible. A path search holds the pathfinder
   lock for as long as it runs; the elytra solver used to block on it for all that time,
   uninterruptibly, and now waits in 100 µs steps, takes the lock the moment the search ends, and
