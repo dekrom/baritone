@@ -118,7 +118,8 @@ public final class AStarPathFinder extends AbstractNodeCostSearch {
                 if (!moves.dynamicXZ && !worldBorder.entirelyContains(newX, newZ)) {
                     continue;
                 }
-                if (currentNode.y + moves.yOffset > maxY || currentNode.y + moves.yOffset < minY) {
+                // a node is the feet position, so standing on the top block (feet at maxY + 1) is in range
+                if (currentNode.y + moves.yOffset > maxY + 1 || currentNode.y + moves.yOffset < minY) {
                     continue;
                 }
                 res.reset();
