@@ -255,7 +255,10 @@ wherever the two meet. New settings are off unless a default is given.
   topmost block.
 - **Equal positions hash the same.** `Vec3i.hashCode` is overwritten with `BetterBlockPos`'s hash,
   so a `BlockPos` and a `BetterBlockPos` for the same spot no longer end up as two entries of one
-  hash map. It applies to every `BlockPos` in the game, not just Baritone's.
+  hash map. It applies to every `BlockPos` in the game, not just Baritone's. The overwrite is global:
+  it also reaches the integrated server of a singleplayer or LAN-hosted world, where vanilla's
+  redstone wire then updates its neighbours in a different order than without Baritone. Multiplayer
+  servers are unaffected.
 - **Cache loads.** A region loads about three times faster: buffered streams and a height map worked
   out a word at a time. The files are byte for byte the same, and the atomic save is unchanged.
   `#explore` queues one background load per region instead of a thread per chunk per tick. The
@@ -268,8 +271,9 @@ wherever the two meet. New settings are off unless a default is given.
   straight stretches, up single steps and down small hills, each jump simulated first to land back
   on the path without fall damage; `sprintJumpingDiagonals` (default on) extends it to flat
   diagonals. `allowSwimming` swims along the surface at sprint-swim speed instead of wading along
-  the bottom, and prices water that way; its `Entity` and `Player` hooks are always installed and do
-  nothing with the setting off.
+  the bottom, and prices water that way; its `Entity` hook only acts with the setting on, while the
+  `Player` hook makes the swim pitch follow Baritone's rotation whenever Baritone is steering,
+  setting or not, so in the swimming pose the vertical pull follows the look the server is sent.
 - **Movement fixes.** Sneaking was slowed twice, once by Baritone and once by vanilla. Waterlogged
   blocks with a solid top, such as top slabs, are floors rather than water. `jumpPenalty` applies
   to diagonal ascents. Swimming past a vine no longer gets stuck on it. With Frost Walker boots,
@@ -277,8 +281,10 @@ wherever the two meet. New settings are off unless a default is given.
   slot it works in.
 - **Elytra.** Cutting loops out of a path could drop the path's end: A B C B D C came out as A B D.
   The landing search treats cave air as air (upstream has this on 1.21.4 only so far). The obstacle
-  check stops casting rays once one path node is visible. A cancelled solver no longer waits behind
-  a queued writer for the pathfinder lock.
+  check stops casting rays once one path node is visible. A path search holds the pathfinder
+  lock for as long as it runs; the elytra solver used to block on it for all that time,
+  uninterruptibly, and now waits in 100 µs steps, takes the lock the moment the search ends, and
+  gives up when the tick cancels it.
 - **Mining and farming.** `mineDropsConsiderSilkTouch` (default **on**) makes `#mine` also go for
   what a block drops under Silk Touch, stone for stone and the ore block for an ore, with block state
   selectors kept. `farmWaitForGrowth` keeps `#farm` running while nothing is ripe yet.
