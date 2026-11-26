@@ -501,10 +501,7 @@ public final class ElytraBehavior implements Helper {
         } catch (InterruptedException e) {
             e.printStackTrace();
         }
-        this.context.shutdown();
-        // Freeing on the game thread orders the free behind any path result already queued on it,
-        // and with both executors drained nothing else can be inside a native call.
-        ctx.minecraft().execute(this.context::free);
+        this.context.destroy();
     }
 
     public void repackChunks() {
