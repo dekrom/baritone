@@ -296,9 +296,10 @@ thread-safe `ToolSet` cache, the region cache).
   (buffered streams, the height map worked out 32 columns at a time; the files are byte-identical).
   `#explore` queues one background load per region instead of a thread per chunk per tick, the block
   scanner stops at the number of hits the caller keeps, and building, following, `#mine`'s ore
-  tracking and the get-to-block rescan lost their quadratic or lock-holding steps. The elytra solver
-  no longer queues behind writers waiting on the pathfinder's lock, and gives up when the tick
-  cancels it.
+  tracking and the get-to-block rescan lost their quadratic or lock-holding steps. A path search holds the elytra
+  pathfinder's lock for as long as it runs, and the elytra solver used to block on it for all that
+  time, uninterruptibly; it now waits in 100 µs steps, takes the lock the moment the search ends,
+  and gives up when the tick cancels it.
 - **Doors.** Most movements, diagonals included, open doors on their way through, door passability
   goes by which side of its block the panel sits on (facing, hinge, open or shut), and a fall out of
   a doorway no longer loses the path.
@@ -308,7 +309,10 @@ thread-safe `ToolSet` cache, the region cache).
   stuck on it.
 - **Movement.** Optional sprint jumping on straight and diagonal stretches, and head-hitter jumps
   under low ceilings. `allowSwimming` swims along the waterline, head out, instead of bobbing
-  through water; its hooks on the player and entity classes do nothing while it is off. Sneaking was
+  through water. Its hook on the entity class only acts with the setting on; the one on the player
+  makes the swim pitch follow Baritone's rotation whenever Baritone is steering, setting or not, so
+  in the swimming pose the vertical pull follows the look the server is sent rather than the
+  camera's. Sneaking was
   slowed twice, once by Baritone's input and once by vanilla. A waterlogged block with a solid top,
   such as a top slab, is a floor rather than water, `jumpPenalty` applies to diagonal ascents too,
   and the sneaking eye height comes from the game instead of a constant. Bridging walks in whichever
@@ -324,7 +328,10 @@ thread-safe `ToolSet` cache, the region cache).
   landing search treats cave air as air. The current path is readable through the API
   (`IElytraProcess.getPath()`).
 - **Block positions hash the same.** Every `Vec3i` hashes like a `BetterBlockPos` now, so an equal
-  `BlockPos` and `BetterBlockPos` no longer land in different hash buckets.
+  `BlockPos` and `BetterBlockPos` no longer land in different hash buckets. The overwrite is global:
+  it also reaches the integrated server of a singleplayer or LAN-hosted world, where vanilla's
+  redstone wire then updates its neighbours in a different order than without Baritone. Multiplayer
+  servers are unaffected.
 - **Mining, building and commands.** `#pickup` collects dropped items, optionally by id. `#follow`
   can be limited to targets in range (`followTargetMaxDistance`). Placing into fluid source blocks
   and flowing fluid can each be turned off. `#mine` counts what a Silk Touch pickaxe drops as a
