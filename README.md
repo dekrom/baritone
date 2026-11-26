@@ -162,7 +162,8 @@ of it in the form 26.2 flies.
 - **The XaeroPlus path overlay.** XaeroPlus finds the elytra path by field name, and the obfuscated
   jars renamed those fields, so the path never showed on its map. They keep their names now.
 - **Re-engaging in a hurry.** A new goal while the solver was still running waited on it without
-  limit. The wait is a quarter second now, after which the solution is simply recomputed. A path
+  limit. The game thread no longer waits on the solver at all: this branch now runs upstream's
+  non-blocking solver. A path
   failure the pathfinder reports from its own worker thread is handed to the game thread before the
   process resets itself, where that state lives.
 - **The swept hitbox.** The collision check along each simulated step grew the player's hitbox by
