@@ -254,15 +254,19 @@ flies on the native nether-pathfinder: upstream's Java port of it is not part of
   (buffered streams, the height map worked out 32 columns at a time; the files are byte-identical).
   `#explore` queues one background load per region instead of a thread per chunk per tick, the block
   scanner stops at the number of hits the caller keeps, and building, following, `#mine`'s ore
-  tracking and the get-to-block rescan lost their quadratic or lock-holding steps. The elytra solver
-  no longer queues behind writers waiting on the pathfinder's lock, and gives up when the tick
-  cancels it.
+  tracking and the get-to-block rescan lost their quadratic or lock-holding steps. A path search holds the elytra
+  pathfinder's lock for as long as it runs, and the elytra solver used to block on it for all that
+  time, uninterruptibly; it now waits in 100 µs steps, takes the lock the moment the search ends,
+  and gives up when the tick cancels it.
 - **Doors.** Most movements, diagonals included, open doors on their way through, door passability
   goes by which side of its block the panel sits on (facing, hinge, open or shut), and a fall out of
   a doorway no longer loses the path.
 - **Movement.** Optional sprint jumping on straight and diagonal stretches, and head-hitter jumps
   under low ceilings. `allowSwimming` swims along the waterline, head out, instead of bobbing
-  through water; its hooks on the player and entity classes do nothing while it is off. Sneaking was
+  through water. Its hook on the entity class only acts with the setting on; the one on the player
+  makes the swim pitch follow Baritone's rotation whenever Baritone is steering, setting or not, so
+  in the swimming pose the vertical pull follows the look the server is sent rather than the
+  camera's. Sneaking was
   slowed twice, once by Baritone's input and once by vanilla. A waterlogged block with a solid top,
   such as a top slab, is a floor rather than water, `jumpPenalty` applies to diagonal ascents too,
   and swimming past a vine no longer gets stuck on it.
@@ -271,7 +275,12 @@ flies on the native nether-pathfinder: upstream's Java port of it is not part of
 - **Elytra.** Cutting loops out of a path kept the wrong end of it (A B C B D C became A B D). The
   landing search treats cave air as air.
 - **Block positions hash the same.** Every `Vec3i` hashes like a `BetterBlockPos` now, so an equal
-  `BlockPos` and `BetterBlockPos` no longer land in different hash buckets.
+  `BlockPos` and `BetterBlockPos` no longer land in different hash buckets. The overwrite is global:
+  it also reaches the integrated server of a singleplayer or LAN-hosted world, where vanilla's
+  redstone wire then updates its neighbours in a different order than without Baritone. Multiplayer
+  servers are unaffected.
+- **Rendering.** Baritone's overlays finish their staging buffers once per frame instead of after
+  every overlay (upstream fixed this on 26.3; 26.2 had the same per-draw cleanup).
 - **Mining, building and commands.** `#mine` counts what a Silk Touch pickaxe drops as a wanted drop
   and keeps block state selectors while doing so. `#farm` can stay active while its crops are still
   growing. The pickaxe and throwaway blocks are only moved to the hotbar while pathing. `#resume` no
