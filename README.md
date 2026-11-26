@@ -238,6 +238,61 @@ world stops matching the path.
 - **`#mine` stopped picking up items.** Upstream's #5058 resolved loot tables through the client's
   registries, which never contain them, so every block had no drops. Reverted, as upstream did.
 
+### Later upstream
+
+Upstream work merged after this branch's base, picked onto it with its authors kept. `#elytra` still
+flies on the native nether-pathfinder: upstream's Java port of it is not part of this branch.
+
+- **Faster pathing.** The pathfinder considers more movements per second (1.2 to 1.6 times as many
+  in upstream's offline benchmark): the dimension bounds are read once per calculation, A\* keeps
+  its nodes in flat cells with a primitive heap, and the block predicates the cost functions ask
+  over and over are precomputed into a field on every block state. A search gets a 64k-entry block
+  cache and a memo of mining costs while it runs and drops them when it ends, so the game thread
+  checking costs against the same context can no longer read one block's key with another block's
+  value.
+- **Faster cache reads.** Region files load about three times faster by upstream's measurement
+  (buffered streams, the height map worked out 32 columns at a time; the files are byte-identical).
+  `#explore` queues one background load per region instead of a thread per chunk per tick, the block
+  scanner stops at the number of hits the caller keeps, and building, following, `#mine`'s ore
+  tracking and the get-to-block rescan lost their quadratic or lock-holding steps. The elytra solver
+  no longer queues behind writers waiting on the pathfinder's lock, and gives up when the tick
+  cancels it.
+- **Doors.** Most movements, diagonals included, open doors on their way through, door passability
+  goes by which side of its block the panel sits on (facing, hinge, open or shut), and a fall out of
+  a doorway no longer loses the path.
+- **Movement.** Optional sprint jumping on straight and diagonal stretches, and head-hitter jumps
+  under low ceilings. `allowSwimming` swims along the waterline, head out, instead of bobbing
+  through water; its hooks on the player and entity classes do nothing while it is off. Sneaking was
+  slowed twice, once by Baritone's input and once by vanilla. A waterlogged block with a solid top,
+  such as a top slab, is a floor rather than water, `jumpPenalty` applies to diagonal ascents too,
+  and swimming past a vine no longer gets stuck on it.
+- **Frost Walker.** With Frost Walker boots on, magma is walked over without sneaking and costed as
+  plain walking, and the enchantment only counts in the slot it works in.
+- **Elytra.** Cutting loops out of a path kept the wrong end of it (A B C B D C became A B D). The
+  landing search treats cave air as air.
+- **Block positions hash the same.** Every `Vec3i` hashes like a `BetterBlockPos` now, so an equal
+  `BlockPos` and `BetterBlockPos` no longer land in different hash buckets.
+- **Mining, building and commands.** `#mine` counts what a Silk Touch pickaxe drops as a wanted drop
+  and keeps block state selectors while doing so. `#farm` can stay active while its crops are still
+  growing. The pickaxe and throwaway blocks are only moved to the hotbar while pathing. `#resume` no
+  longer unpauses the builder while saying "Not paused", the builder keeps a held sneak while
+  picking what to break, `#tunnel` parses its arguments like every other command, `#eta` picks
+  sensible units, help texts are current, pasting a selection from the clipboard names the schematic
+  properly, tab completion finds modded ids typed without their namespace, and
+  `GoalAxis.equals(null)` returns false instead of throwing.
+
+New settings and their defaults:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `headHitters` | `false` | sprint jump under low ceilings on flat movements |
+| `headHittersDiagonal` | `true` | also on diagonals, when `headHitters` is on |
+| `sprintJumping` | `false` | sprint jump along straight stretches, up single steps and down small hills |
+| `sprintJumpingDiagonals` | `true` | also on diagonal stretches, when `sprintJumping` is on |
+| `allowSwimming` | `false` | sprint swim along the waterline |
+| `farmWaitForGrowth` | `false` | `#farm` stays active while its crops are still growing |
+| `mineDropsConsiderSilkTouch` | `true` | `#mine` counts Silk Touch drops as wanted drops |
+
 ## Building
 
 Java 21 for the `1.21.x` branches, Java 25 for `26.x` (see the table above).
