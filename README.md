@@ -63,6 +63,16 @@ more involved, and [USAGE.md](USAGE.md) for the chat commands.
 path and bad at everything around it: getting into the air, and getting out of trouble once the
 world stops matching the path.
 
+This branch flies the same elytra engine as 26.2 and 26.3. It used to carry upstream's early-2025
+`#elytra`; it now has upstream's 2025–2026 elytra work under the fixes below: nether-pathfinder 1.6
+instead of 1.4.1, with a read/write lock between path searches and the cache updates on one side and
+the solver on the other; one pathfinder context kept alive across goals instead of a fresh one for
+every `#elytra`, so the terrain it has already packed carries over to the next flight; Baritone's own
+chunk cache handed to the pathfinder by default (`elytraUseCache`), so it plans through terrain seen
+in earlier sessions instead of only what the game has loaded; flight in the overworld and the end, a
+long-distance route above the build limit, and a landing search spread over several ticks. Every fix
+below was re-applied on top of it in the form 26.2 flies.
+
 - **Takeoff from anywhere.** `elytraAutoJump` only knew how to walk to an overhang and step off it.
   With no overhang in reach — most of the overworld, and most of a nether highway — it spent a
   couple of seconds pathfinding and then told you to go find a cliff. It now falls back to jumping
@@ -121,15 +131,34 @@ world stops matching the path.
   are skipped now, and a collision, a "we are inside a block" verdict or a failed recomputation
   re-reads the chunks around the player.
 - **A hung teardown.** The pathfinder context's teardown waited without limit for a native search
-  that the cancel cannot interrupt. On 26.2, where the teardown hands back the semaphore the next
-  engage needs, one hung search silently killed every later `#elytra` for the session; elsewhere it
-  pinned a thread and leaked the context. The wait is bounded now, and a context whose search is
-  still wedged after it is abandoned rather than freed underneath it.
+  that the cancel cannot interrupt. The teardown hands back the semaphore the next engage needs, so
+  one hung search silently killed every later `#elytra` for the session. The wait is bounded now,
+  and a context whose search is still wedged after it is abandoned rather than freed underneath it.
 - **Cancelling could crash the client.** The nether pathfinder's native context was freed once its
   own executors had drained, but the solver and the game thread raytrace through it outside those
   executors, and the octree interface caches a raw pointer into it. Running one of those against
   freed memory is a segfault, not an exception. It is freed under the lock they hold now, and every
   native call is fenced behind a flag that fails safe.
+- **Cancelling `#elytra` froze the game.** The pathfinder context lives across engages, and
+  re-engaging blocked the game thread on the old one until it was freed. A path calculation cannot
+  be interrupted — nether-pathfinder's `cancel()` sets a flag its search loop does not read — so the
+  client hung for whatever the in-flight calculation had left, up to ten seconds. The engage is
+  deferred onto the teardown now, and the calculation timeout is three seconds.
+- **The endless `Failed to compute path to destination`.** That same persistent context is fed
+  Baritone's region cache, and a region it fails to parse is never retried, so one bad read leaves
+  a permanent hole in its world and every later calculation fails against it. Three consecutive
+  failures discard the context so the next attempt starts from a clean cache; skipped while flying,
+  where a reset would drop the elytra.
+- **Segfault in `getChunkOrDefault`.** The native path calculation ran under the read lock whenever
+  terrain prediction was off, on the theory that it only reads the cache. With `elytraUseCache` it
+  also parses region files into it, and an insert that rehashes the map under the solvers' lookups
+  is heap corruption. A path calculation is always a writer now.
+- **`#elytra` going idle mid-engage.** An engage deferred behind the old context's teardown left the
+  process without a behavior, so it reported itself inactive and dropped its destination; the
+  pathing manager stopped ticking it and anything polling for the goal issued it again. It stays
+  active and keeps its destination until the engage lands.
+- The above-build-limit fallback divided by a horizontal distance of zero, making every step of a
+  straight-up path `NaN`, and compared a squared distance against an unsquared 32.
 - **The XaeroPlus path overlay.** XaeroPlus finds the elytra path by field name, and the obfuscated
   jars renamed those fields, so the path never showed on its map. They keep their names now.
 - **A failed path calculation tore things down from the wrong thread.** The pathfinder reports a
@@ -150,10 +179,11 @@ world stops matching the path.
 - Region files were rewritten in place, from the cache save thread, while everything else was
   reading them. A read that landed mid-rewrite got a truncated gzip stream and threw away a
   512×512 region's worth of cached terrain. Saves are written to a temp file and renamed over the
-  old one, so a reader sees either the previous region or the new one. Only the branches with
-  `elytraUseCache` (26.2 and 26.3) feed region files to the elytra pathfinder, and there a region
-  it fails to parse is gone for the rest of the flight; on this branch the files are read only by
-  Baritone itself.
+  old one, so a reader sees either the previous region or the new one. This is what the nether
+  pathfinder reads with `elytraUseCache` on, the default, and a region it fails to parse is gone for
+  the rest of the flight. With it on, the settings below shape what `#elytra` knows about terrain
+  the game has not loaded as well as walking paths and `#find`; turn it off and the pathfinder sees
+  only the chunks loaded this session.
 - Waypoint files were opened for writing before the new contents arrived, so a save that was cut
   off left a truncated file and the next load dropped every waypoint of that tag without a word.
   They are written to a temp file and moved into place too.
@@ -237,29 +267,95 @@ world stops matching the path.
   blocks per section) with a local `16`, and the all-solid fast path then memset 2 bytes instead of
   512.
 - Baritone's threadpool threads are daemon threads. As of 26.2 the game waits on non-daemon threads
-  at shutdown and files a crash report if any are still alive.
-- **Cancelling `#elytra` froze the game.** 26.2 keeps one pathfinder context alive across engages,
-  and re-engaging blocked the game thread on the old one until it was freed. A path calculation
-  cannot be interrupted — nether-pathfinder's `cancel()` sets a flag its search loop does not read —
-  so the client hung for whatever the in-flight calculation had left, up to ten seconds. The engage
-  is deferred onto the teardown now, and the calculation timeout is three seconds.
-- **The endless `Failed to compute path to destination`.** That same persistent context is fed
-  Baritone's region cache, and a region it fails to parse is never retried, so one bad read leaves
-  a permanent hole in its world and every later calculation fails against it. Three consecutive
-  failures discard the context so the next attempt starts from a clean cache; skipped while flying,
-  where a reset would drop the elytra.
-- The above-build-limit fallback divided by a horizontal distance of zero, making every step of a
-  straight-up path `NaN`, and compared a squared distance against an unsquared 32.
-- **Segfault in `getChunkOrDefault`.** The native path calculation ran under the read lock whenever
-  terrain prediction was off, on the theory that it only reads the cache. With `elytraUseCache` it
-  also parses region files into it, and an insert that rehashes the map under the solvers' lookups
-  is heap corruption. A path calculation is always a writer now.
-- **`#elytra` going idle mid-engage.** An engage deferred behind the old context's teardown left the
-  process without a behavior, so it reported itself inactive and dropped its destination; the
-  pathing manager stopped ticking it and anything polling for the goal issued it again. It stays
-  active and keeps its destination until the engage lands.
+  at shutdown and files a crash report if any are still alive. (This branch has upstream's version
+  of the same change, below.)
 - **`#mine` stopped picking up items.** Upstream's #5058 resolved loot tables through the client's
   registries, which never contain them, so every block had no drops. Reverted, as upstream did.
+
+### Later upstream
+
+Upstream work merged after this branch's base, picked onto it with its authors kept. This branch had
+fallen behind the others on upstream, so this is more than the newer versions took: it is now level
+with upstream's 1.21.5 branch, plus upstream's cave-air landing fix, which upstream has so far merged
+only on 1.21.4. Left out are upstream's Java port of nether-pathfinder, which is not part of this
+fork, and the places where this fork's own fixes are kept instead (the elytra code, the thread-safe
+`ToolSet` cache, the region cache).
+
+- **Faster pathing.** The pathfinder considers more movements per second (1.2 to 1.6 times as many
+  in upstream's offline benchmark): the dimension bounds are read once per calculation, A\* keeps
+  its nodes in flat cells with a primitive heap, and the block predicates the cost functions ask
+  over and over are precomputed into a field on every block state. A search gets a 64k-entry block
+  cache and a memo of mining costs while it runs and drops them when it ends, so the game thread
+  checking costs against the same context can no longer read one block's key with another block's
+  value.
+- **Faster cache reads.** Region files load about three times faster by upstream's measurement
+  (buffered streams, the height map worked out 32 columns at a time; the files are byte-identical).
+  `#explore` queues one background load per region instead of a thread per chunk per tick, the block
+  scanner stops at the number of hits the caller keeps, and building, following, `#mine`'s ore
+  tracking and the get-to-block rescan lost their quadratic or lock-holding steps. A path search
+  holds the elytra pathfinder's lock for as long as it runs, and the elytra solver used to block on
+  it for all that time, uninterruptibly; it now waits in 100 µs steps, takes the lock the moment the
+  search ends, and gives up when the tick cancels it.
+- **Doors.** Most movements, diagonals included, open doors on their way through, door passability
+  goes by which side of its block the panel sits on (facing, hinge, open or shut), and a fall out of
+  a doorway no longer loses the path.
+- **Ladders and vines.** Ladders, vines and nether vines are climbed and crossed by holding jump the
+  way a player does, nether vines count as climbable everywhere ladders and vines do (falling
+  through them included, and `allowVines` covers them), and swimming past a vine no longer gets
+  stuck on it.
+- **Movement.** Optional sprint jumping on straight and diagonal stretches, and head-hitter jumps
+  under low ceilings. `allowSwimming` swims along the waterline, head out, instead of bobbing
+  through water. Its hook on the entity class only acts with the setting on; the one on the player
+  makes the swim pitch follow Baritone's rotation whenever Baritone is steering, setting or not, so
+  in the swimming pose the vertical pull follows the look the server is sent rather than the
+  camera's. Sneaking was slowed twice, once by Baritone's input and once by vanilla. A waterlogged
+  block with a solid top, such as a top slab, is a floor rather than water, and `jumpPenalty`
+  applies to diagonal ascents too. Bridging walks in whichever direction reaches the edge, with the
+  yaw rounded to 45 degrees, instead of turning to look forward; with `assumeSafeWalk` on it leaves
+  edge safety to the other mod; pillaring always sneaks. Tripwires are avoided by default
+  (`blocksToAvoid`).
+- **Magma and Frost Walker.** With `allowWalkOnMagmaBlocks` on, paths may cross magma and sneak over
+  it instead of avoiding it; with Frost Walker boots on, magma is walked over without sneaking and
+  costed as plain walking, and the enchantment only counts in the slot it works in.
+- **Elytra.** Cutting loops out of a path kept the wrong end of it (A B C B D C became A B D). The
+  landing search treats cave air as air. The current path is readable through the API
+  (`IElytraProcess.getPath()`).
+- **Block positions hash the same.** Every `Vec3i` hashes like a `BetterBlockPos` now, so an equal
+  `BlockPos` and `BetterBlockPos` no longer land in different hash buckets. The overwrite is global:
+  it also reaches the integrated server of a singleplayer or LAN-hosted world, where vanilla's
+  redstone wire then updates its neighbours in a different order than without Baritone. Multiplayer
+  servers are unaffected.
+- **Mining, building and commands.** `#mine` counts what a Silk Touch pickaxe drops as a wanted drop
+  and keeps block state selectors while doing so. `#farm` can stay active while its crops are still
+  growing. The pickaxe and throwaway blocks are only moved to the hotbar while pathing. `#resume` no
+  longer unpauses the builder while saying "Not paused", the builder keeps a held sneak while picking
+  what to break, `#tunnel` parses its arguments like every other command, `#eta` picks sensible
+  units, help texts are current, pasting a selection from the clipboard names the schematic
+  properly, tab completion finds modded ids typed without their namespace, the `#explore` filter
+  file is closed after reading, and `GoalAxis.equals(null)` returns false instead of throwing.
+- **Exiting the game.** The shared thread pool's threads are daemon threads, so the client exits
+  instead of waiting on them.
+
+New settings and their defaults:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `elytraUseCache` | `true` | the elytra pathfinder reads Baritone's region cache |
+| `elytraCustomAllocator` | `true` | the elytra pathfinder uses its own memory allocator |
+| `elytraAllowTightSpaces` | `false` | let the elytra pathfinder fly through tighter spaces |
+| `elytraAllowAboveRoof` | `false` | let the elytra pathfinder fly above the nether roof |
+| `elytraAllowAboveBuildLimit` | `true` | fly long overworld and end trips above the build limit |
+| `elytraLongDistanceThreshold` | `500` | trip length in blocks from which the route goes above the build limit |
+| `allowWalkOnMagmaBlocks` | `false` | path over magma, sneaking on it |
+| `headHitters` | `false` | sprint jump under low ceilings on flat movements |
+| `headHittersDiagonal` | `true` | also on diagonals, when `headHitters` is on |
+| `sprintJumping` | `false` | sprint jump along straight stretches, up single steps and down small hills |
+| `sprintJumpingDiagonals` | `true` | also on diagonal stretches, when `sprintJumping` is on |
+| `allowSwimming` | `false` | sprint swim along the waterline |
+| `farmWaitForGrowth` | `false` | `#farm` stays active while its crops are still growing |
+| `mineDropsConsiderSilkTouch` | `true` | `#mine` counts Silk Touch drops as wanted drops |
+
+`blocksToAvoid` now defaults to tripwire instead of an empty list.
 
 ## Building
 
