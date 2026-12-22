@@ -1062,7 +1062,7 @@ public final class Settings {
     public final Setting<Boolean> farmUsingSelection = new Setting<>(false);
 
     /**
-     * Farming will scan for at most this many blocks.
+     * Farming will scan for at most this many blocks that can be harvested, planted or bonemealed.
      */
     public final Setting<Integer> farmMaxScanSize = new Setting<>(256);
 
