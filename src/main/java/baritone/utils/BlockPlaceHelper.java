@@ -19,6 +19,7 @@ package baritone.utils;
 
 import baritone.Baritone;
 import baritone.api.utils.IPlayerContext;
+import baritone.api.utils.Rotation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.component.SwingAnimation;
@@ -46,6 +47,20 @@ public class BlockPlaceHelper {
             return;
         }
         rightClickTimer = Baritone.settings().rightClickSpeed.value - BASE_PLACE_DELAY;
+        // mc reads the angles from the player, and with free look those aren't the ones mouseOver was found with
+        Rotation rotation = ctx.playerRotations();
+        Rotation prevRotation = new Rotation(ctx.player().getYRot(), ctx.player().getXRot());
+        ctx.player().setYRot(rotation.getYaw());
+        ctx.player().setXRot(rotation.getPitch());
+        try {
+            rightClick(mouseOver);
+        } finally {
+            ctx.player().setYRot(prevRotation.getYaw());
+            ctx.player().setXRot(prevRotation.getPitch());
+        }
+    }
+
+    private void rightClick(HitResult mouseOver) {
         for (InteractionHand hand : InteractionHand.values()) {
             if (ctx.playerController().processRightClickBlock(ctx.player(), ctx.world(), hand, (BlockHitResult) mouseOver) == InteractionResult.SUCCESS) {
                 ctx.player().swing(hand, SwingAnimation.DEFAULT, false);
