@@ -192,6 +192,45 @@ public final class FarmProcess extends BaritoneProcessHelper implements IFarmPro
         return !stack.isEmpty() && stack.getItem().equals(Items.COCOA_BEANS);
     }
 
+    private boolean hasWork(BlockPos pos, boolean hasBoneMeal) {
+        if (range != 0 && pos.distSqr(center) > range * range) {
+            return false;
+        }
+        BlockState state = ctx.world().getBlockState(pos);
+        if (state.getBlock() == Blocks.FARMLAND || state.getBlock() == Blocks.SOUL_SAND) {
+            return ctx.world().getBlockState(pos.above()).getBlock() instanceof AirBlock;
+        }
+        if (state.getBlock() == Blocks.JUNGLE_LOG) {
+            for (Direction direction : Direction.Plane.HORIZONTAL) {
+                if (ctx.world().getBlockState(pos.relative(direction)).getBlock() instanceof AirBlock) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return readyForHarvest(ctx.world(), pos, state) || (hasBoneMeal && state.getBlock() instanceof BonemealableBlock);
+    }
+
+    private static boolean isIn(ISelection selection, BlockPos pos) {
+        return selection == null || selection.aabb().contains(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+    }
+
+    private List<BlockPos> scanFarm(List<Block> filter, boolean hasBoneMeal, ISelection selection) {
+        // the limit is not for the scanner, growing crops and the farmland below them would use it up within a chunk or two
+        List<BlockPos> found = BaritoneAPI.getProvider().getWorldScanner().scanChunkRadius(ctx, filter, -1, 10, 10);
+        int max = Baritone.settings().farmMaxScanSize.value;
+        int count = 0;
+        for (int i = 0; i < found.size(); i++) {
+            if (count == max) {
+                return new ArrayList<>(found.subList(0, i));
+            }
+            if (isIn(selection, found.get(i)) && hasWork(found.get(i), hasBoneMeal)) {
+                count++;
+            }
+        }
+        return found;
+    }
+
     @Override
     public PathingCommand onTick(boolean calcFailed, boolean isSafeToCancel) {
         if (Baritone.settings().mineGoalUpdateInterval.value != 0 && tickCount++ % Baritone.settings().mineGoalUpdateInterval.value == 0) {
@@ -207,7 +246,9 @@ public final class FarmProcess extends BaritoneProcessHelper implements IFarmPro
                 }
             }
 
-            Baritone.getExecutor().execute(() -> locations = BaritoneAPI.getProvider().getWorldScanner().scanChunkRadius(ctx, scan, Baritone.settings().farmMaxScanSize.value, 10, 10));
+            boolean hasBoneMeal = baritone.getInventoryBehavior().throwaway(false, this::isBoneMeal);
+            ISelection selection = Baritone.settings().farmUsingSelection.value ? baritone.getSelectionManager().getLastSelection() : null;
+            Baritone.getExecutor().execute(() -> locations = scanFarm(scan, hasBoneMeal, selection));
         }
         if (locations == null) {
             return new PathingCommand(null, PathingCommandType.REQUEST_PAUSE);
@@ -215,7 +256,7 @@ public final class FarmProcess extends BaritoneProcessHelper implements IFarmPro
         if (Baritone.settings().farmUsingSelection.value) {
             ISelection selection = baritone.getSelectionManager().getLastSelection();
             if (selection != null) {
-                locations.removeIf(pos -> !selection.aabb().contains(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
+                locations.removeIf(pos -> !isIn(selection, pos));
             }
         }
         List<BlockPos> toBreak = new ArrayList<>();
