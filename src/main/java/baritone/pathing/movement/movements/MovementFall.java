@@ -36,6 +36,7 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -43,6 +44,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.LiquidBlockContainer;
+import net.minecraft.world.level.block.SignBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.WaterFluid;
 import net.minecraft.world.phys.Vec3;
@@ -51,6 +54,8 @@ public class MovementFall extends Movement {
 
     private static final ItemStack STACK_BUCKET_WATER = new ItemStack(Items.WATER_BUCKET);
     private static final ItemStack STACK_BUCKET_EMPTY = new ItemStack(Items.BUCKET);
+
+    private int ticksWithoutSneak; // while picking the water up again
 
     public MovementFall(IBaritone baritone, BetterBlockPos src, BetterBlockPos dest) {
         super(baritone, src, dest, MovementFall.buildPositionsToBreak(src, dest));
@@ -92,6 +97,8 @@ public class MovementFall extends Movement {
         BlockPos playerFeet = ctx.playerFeet();
         Rotation toDest = RotationUtils.calcRotationFromVec3d(ctx.playerHead(), VecUtils.getBlockPosCenter(dest), ctx.playerRotations());
         Rotation targetRotation = null;
+        boolean sneakForBucket = false;
+        boolean standForBucket = false;
         BlockState destState = ctx.world().getBlockState(dest);
         Block destBlock = destState.getBlock();
 
@@ -105,12 +112,23 @@ public class MovementFall extends Movement {
                 return state.setStatus(MovementStatus.UNREACHABLE);
             }
 
+            // a click opens a crafting table or a furnace unless we sneak. from this speed on we sneak to steer anyway, see below
+            // rails, glow lichen and so on take the water in though, and in newer versions only from a click without sneaking. of those only signs open
+            boolean sneakToClick = !(destBlock instanceof LiquidBlockContainer) || destBlock instanceof SignBlock;
+            sneakForBucket = sneakToClick && !ctx.player().onGround() && ctx.player().getDeltaMovement().y < -0.4;
+
             if (ctx.player().position().y - dest.getY() < ctx.playerController().getBlockReachDistance() && !ctx.player().onGround()) {
                 ctx.player().getInventory().selected = ctx.player().getInventory().findSlotMatchingItem(STACK_BUCKET_WATER);
 
                 targetRotation = new Rotation(toDest.getYaw(), 90.0F);
+                standForBucket = !sneakToClick;
 
-                if (ctx.isLookingAt(dest) || ctx.isLookingAt(dest.below())) {
+                double y = ctx.player().position().y - dest.getY();
+                // the sneak only counts from the tick after we ask for it, and the server can be even later to lower our eyes, so don't click from where only they reach
+                boolean sneaking = ctx.player().isSecondaryUseActive() && y + ctx.player().getEyeHeight(Pose.STANDING) <= ctx.playerController().getBlockReachDistance();
+                // a click that might open something is still better than none at all
+                boolean lastChance = y + 2 * ctx.player().getDeltaMovement().y <= 0;
+                if (((sneakToClick ? sneaking : !ctx.player().isSecondaryUseActive()) || lastChance) && (ctx.isLookingAt(dest) || ctx.isLookingAt(dest.below()))) {
                     state.setInput(Input.CLICK_RIGHT, true);
                 }
             }
@@ -130,7 +148,9 @@ public class MovementFall extends Movement {
                 if (Inventory.isHotbarSlot(ctx.player().getInventory().findSlotMatchingItem(STACK_BUCKET_EMPTY))) {
                     ctx.player().getInventory().selected = ctx.player().getInventory().findSlotMatchingItem(STACK_BUCKET_EMPTY);
                     if (ctx.player().getDeltaMovement().y >= 0) {
-                        return state.setInput(Input.CLICK_RIGHT, true);
+                        // the click goes through the water to the block under it, so sneak here too
+                        // but only on the way up, sneaking pushes us down in water
+                        return state.setInput(Input.SNEAK, true).setInput(Input.CLICK_RIGHT, ctx.player().isSecondaryUseActive() || ++ticksWithoutSneak > 5);
                     } else {
                         return state;
                     }
@@ -160,6 +180,9 @@ public class MovementFall extends Movement {
             } else if (!ctx.player().onGround()) {
                 state.setInput(Input.SNEAK, false);
             }
+        }
+        if (sneakForBucket || standForBucket) {
+            state.setInput(Input.SNEAK, sneakForBucket);
         }
         if (targetRotation == null) {
             Vec3 destCenterOffset = new Vec3(destCenter.x + 0.125 * avoid.getX(), destCenter.y, destCenter.z + 0.125 * avoid.getZ());
