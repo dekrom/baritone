@@ -622,6 +622,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
             }
         }
         recalcNearby(bcc);
+        recalcLoaded(bcc);
         if (incorrectPositions.isEmpty()) {
             fullRecalc(bcc);
         }
@@ -660,6 +661,22 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
                 }
             }
         }
+    }
+
+    private void recalcLoaded(BuilderCalculationContext bcc) {
+        // positions that weren't loaded in the full recalc might turn out to be correct when we get closer
+        incorrectPositions.removeIf(pos -> {
+            if (!bcc.bsi.worldContainsLoadedChunk(pos.x, pos.z)) {
+                return false;
+            }
+            BlockState current = bcc.bsi.get0(pos);
+            BlockState desired = bcc.getSchematic(pos.x, pos.y, pos.z, current);
+            if (desired == null || !valid(current, desired, false)) {
+                return false;
+            }
+            observedCompleted.add(BetterBlockPos.longHash(pos));
+            return true;
+        });
     }
 
     private void fullRecalc(BuilderCalculationContext bcc) {
