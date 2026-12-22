@@ -53,22 +53,36 @@ public class BlockPlaceHelper {
         ctx.player().setYRot(rotation.getYaw());
         ctx.player().setXRot(rotation.getPitch());
         try {
-            rightClick(mouseOver);
+            rightClick(ctx, (BlockHitResult) mouseOver);
         } finally {
             ctx.player().setYRot(prevRotation.getYaw());
             ctx.player().setXRot(prevRotation.getPitch());
         }
     }
 
-    private void rightClick(HitResult mouseOver) {
+    // same as Minecraft.startUseItem: any success ends the click, and so does a failed use on the block
+    // only a pass is allowed to go on to the item itself and then to the other hand
+    static void rightClick(IPlayerContext ctx, BlockHitResult target) {
         for (InteractionHand hand : InteractionHand.values()) {
-            if (ctx.playerController().processRightClickBlock(ctx.player(), ctx.world(), hand, (BlockHitResult) mouseOver) == InteractionResult.SUCCESS) {
-                ctx.player().swing(hand, SwingAnimation.DEFAULT, false);
+            SwingAnimation animation = ctx.player().getItemInHand(hand).getInteractAnimation(); // the item can be gone after the click
+            InteractionResult onBlock = ctx.playerController().processRightClickBlock(ctx.player(), ctx.world(), hand, target);
+            if (onBlock instanceof InteractionResult.Success success) {
+                swing(ctx, hand, success, animation);
                 return;
             }
-            if (!ctx.player().getItemInHand(hand).isEmpty() && ctx.playerController().processRightClick(ctx.player(), ctx.world(), hand) == InteractionResult.SUCCESS) {
+            if (onBlock instanceof InteractionResult.Fail) {
                 return;
             }
+            if (!ctx.player().getItemInHand(hand).isEmpty() && ctx.playerController().processRightClick(ctx.player(), ctx.world(), hand) instanceof InteractionResult.Success success) {
+                swing(ctx, hand, success, animation);
+                return;
+            }
+        }
+    }
+
+    private static void swing(IPlayerContext ctx, InteractionHand hand, InteractionResult.Success success, SwingAnimation animation) {
+        if (success.swingSource() == InteractionResult.SwingSource.PREDICTED) {
+            ctx.player().swing(hand, animation, false);
         }
     }
 }
