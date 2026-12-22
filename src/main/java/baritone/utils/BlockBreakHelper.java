@@ -44,7 +44,7 @@ public final class BlockBreakHelper {
     public void stopBreakingBlock() {
         // The player controller will never be null, but the player can be
         if (ctx.player() != null && wasHitting) {
-            ctx.playerController().setHittingBlock(false);
+            ctx.playerController().setHittingBlock(true); // resetBlockRemoving does nothing if this is false
             ctx.playerController().resetBlockRemoving();
             wasHitting = false;
         }
@@ -82,7 +82,7 @@ public final class BlockBreakHelper {
             // we store and restore this value on the next tick to determine if we're breaking a block
             ctx.playerController().setHittingBlock(false);
         } else {
-            wasHitting = false;
+            stopBreakingBlock();
         }
     }
 }
