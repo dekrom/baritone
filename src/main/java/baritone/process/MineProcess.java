@@ -168,6 +168,7 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
     @Override
     public void onLostControl() {
         mine(0, (BlockOptionalMetaLookup) null);
+        baritone.getInputOverrideHandler().clearAllKeys();
     }
 
     @Override
