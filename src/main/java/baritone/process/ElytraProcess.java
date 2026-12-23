@@ -63,6 +63,7 @@ import net.minecraft.world.level.chunk.ChunkSource;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.*;
@@ -117,6 +118,10 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
      */
     private static final int TAKEOFF_STALL_TICKS = 60;
     /**
+     * How long after swimming out of lava to try to open the elytra. We sink back in after about three ticks.
+     */
+    private static final int LAVA_EXIT_TICKS = 4;
+    /**
      * How long a standing takeoff gets to leave the ground and open the elytra before it is written off as a dud
      * (a ceiling we didn't account for, knockback, a cobweb, ...).
      */
@@ -150,6 +155,7 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
      */
     private int takeoffOpenedTicksAgo = -1;
     private boolean lavaPathRequested;
+    private int ticksOutOfLava = -1; // since we swam out of the top of it, or -1
     private int landingColumnHeight = SHORT_LANDING_COLUMN_HEIGHT;
     private Set<BetterBlockPos> badLandingSpots = new HashSet<>();
     private LandingSearchState landingSearchState;
@@ -182,6 +188,7 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
         this.takeoffBoostPending = false;
         this.takeoffOpenedTicksAgo = -1;
         this.lavaPathRequested = false;
+        this.ticksOutOfLava = -1;
         CompletableFuture<Void> behaviorGone = destroyBehaviorAsync();
         if (destroyNpf) {
             destroyNpfContextAsync(behaviorGone);
@@ -296,6 +303,11 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
 
         if (!ctx.player().isFallFlying() && ctx.player().isInLava()) {
             return lavaTakeoff();
+        }
+        if (ctx.player().isFallFlying() || ctx.player().onGround() || this.ticksOutOfLava >= LAVA_EXIT_TICKS) {
+            this.ticksOutOfLava = -1;
+        } else if (this.ticksOutOfLava >= 0) {
+            return leaveLava();
         }
 
         if (calcFailed) {
@@ -611,18 +623,13 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
     }
 
     /**
-     * We are in lava and the elytra is not open. Whatever the ground states were doing can wait: an elytra opens
-     * in lava (vanilla only refuses in water), and a rocket lit looking straight up is what gets us out. Swimming
-     * is far too slow, and since vanilla moves us by the fluid rules while we are in one, glide or not, the
-     * rocket is the only thrust there is and keeps a fraction of its usual push. Pointing it at the pool's wall
-     * would spend all of that on basalt, so once the elytra is open {@link ElytraBehavior} aims straight up and
-     * keeps lighting rockets until we are out.
+     * We are in lava and the elytra is not open. Whatever the ground states were doing can wait. Vanilla doesn't
+     * open an elytra in lava since 26.3, so swim up, and {@link #leaveLava()} opens it once we bob out of the top.
+     * If we sink back in with it open {@link ElytraBehavior} aims straight up and lights rockets until we are out.
      */
     private PathingCommand lavaTakeoff() {
         baritone.getPathingBehavior().secretInternalSegmentCancel();
         baritone.getInputOverrideHandler().clearAllKeys();
-        // swimming up: slow, but it also lifts us off the pool floor, without which the elytra can't open
-        baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, true);
         if (this.behavior.pathManager.getPath().isEmpty() && !this.lavaPathRequested) {
             // nothing to fly along once we're out; the takeoff states would have computed this
             this.lavaPathRequested = true;
@@ -630,9 +637,27 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
             final BetterBlockPos exit = takeoffExit(feet);
             this.behavior.pathManager.pathToDestination(exit != null ? exit : feet);
         }
-        if (!ctx.player().onGround() && openElytra()) {
-            this.state = State.START_FLYING;
-            this.takeoffStallTicks = 0;
+        // isInLava is from before our last move. if that took us out let go of jump already, for leaveLava
+        final BlockPos feet = ctx.player().blockPosition();
+        final FluidState fluid = ctx.world().getFluidState(feet);
+        final boolean stillIn = !fluid.isEmpty() && ctx.player().getY() < feet.getY() + fluid.getHeight(ctx.world(), feet);
+        baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, stillIn);
+        this.ticksOutOfLava = 0;
+        return new PathingCommand(null, PathingCommandType.CANCEL_AND_SET_GOAL);
+    }
+
+    /**
+     * The few ticks we have above the lava before we sink back in. The elytra opens on a new press of jump, so there's
+     * a tick without it before each try.
+     */
+    private PathingCommand leaveLava() {
+        baritone.getInputOverrideHandler().clearAllKeys();
+        if (this.ticksOutOfLava++ % 2 == 0) {
+            baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, true);
+            if (openElytra()) {
+                this.state = State.START_FLYING;
+                this.takeoffStallTicks = 0;
+            }
         }
         return new PathingCommand(null, PathingCommandType.CANCEL_AND_SET_GOAL);
     }
