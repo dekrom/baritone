@@ -348,7 +348,7 @@ public final class PathRenderer implements IRenderer {
         double height = maxY - minY;
 
         stack.pushPose();
-        stack.translate(goal.getX() - posX(), minY - posY(), goal.getZ() - posZ());
+        stack.translate(goal.getX() - posX(), minY, goal.getZ() - posZ()); // minY is already relative to the camera
         renderGoalXZBeaconLayer(stack, height, time, color.getRGB(), GOAL_BEACON_INNER_RADIUS, false);
         renderGoalXZBeaconLayer(stack, height, time, glowColor, GOAL_BEACON_GLOW_RADIUS, true);
         stack.popPose();
