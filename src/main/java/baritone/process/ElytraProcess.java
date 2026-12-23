@@ -150,6 +150,7 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
      */
     private int takeoffOpenedTicksAgo = -1;
     private boolean lavaPathRequested;
+    private int lavaTakeoffTicks; // in lava and off the ground
     private int landingColumnHeight = SHORT_LANDING_COLUMN_HEIGHT;
     private Set<BetterBlockPos> badLandingSpots = new HashSet<>();
     private LandingSearchState landingSearchState;
@@ -182,6 +183,7 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
         this.takeoffBoostPending = false;
         this.takeoffOpenedTicksAgo = -1;
         this.lavaPathRequested = false;
+        this.lavaTakeoffTicks = 0;
         CompletableFuture<Void> behaviorGone = destroyBehaviorAsync();
         if (destroyNpf) {
             destroyNpfContextAsync(behaviorGone);
@@ -294,9 +296,11 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
 
         this.behavior.onTick();
 
-        if (!ctx.player().isFallFlying() && ctx.player().isInLava()) {
+        // the jump can take us out of shallow lava between letting go of jump and pressing it again, so finish that
+        if (!ctx.player().isFallFlying() && (ctx.player().isInLava() || (this.lavaTakeoffTicks % 3 == 1 && !ctx.player().onGround()))) {
             return lavaTakeoff();
         }
+        this.lavaTakeoffTicks = 0;
 
         if (calcFailed) {
             if (this.state == State.LOCATE_JUMP || this.state == State.GET_TO_JUMP) {
@@ -621,8 +625,6 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
     private PathingCommand lavaTakeoff() {
         baritone.getPathingBehavior().secretInternalSegmentCancel();
         baritone.getInputOverrideHandler().clearAllKeys();
-        // swimming up: slow, but it also lifts us off the pool floor, without which the elytra can't open
-        baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, true);
         if (this.behavior.pathManager.getPath().isEmpty() && !this.lavaPathRequested) {
             // nothing to fly along once we're out; the takeoff states would have computed this
             this.lavaPathRequested = true;
@@ -630,7 +632,12 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
             final BetterBlockPos exit = takeoffExit(feet);
             this.behavior.pathManager.pathToDestination(exit != null ? exit : feet);
         }
-        if (!ctx.player().onGround() && openElytra()) {
+        // jump swims us up: slow, but it also lifts us off the pool floor, without which the elytra can't open.
+        // it opens on a new press of jump and not while it's held, so let go of it for one tick in three
+        this.lavaTakeoffTicks = ctx.player().onGround() ? 0 : this.lavaTakeoffTicks + 1;
+        final int press = this.lavaTakeoffTicks % 3; // 0 held (or on the floor), 1 released, 2 pressed again
+        baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, press != 1);
+        if (press == 2 && openElytra()) {
             this.state = State.START_FLYING;
             this.takeoffStallTicks = 0;
         }
