@@ -51,7 +51,9 @@ import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.AirBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -1018,17 +1020,42 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
         return pos.getY() >= minY && pos.getY() < maxY;
     }
 
-    private boolean isSafeBlock(Block block) {
+    static boolean isSafeBlock(Block block) {
         return block == Blocks.NETHERRACK || block == Blocks.GRAVEL || block == Blocks.SOUL_SAND || block == Blocks.SOUL_SOIL || (block == Blocks.NETHER_BRICKS && Baritone.settings().elytraAllowLandOnNetherFortress.value)
+                // the floor of the nether forests. no wart blocks, they're also what the huge fungi are made of
+                || block == Blocks.CRIMSON_NYLIUM || block == Blocks.WARPED_NYLIUM
                 || block == Blocks.STONE || block == Blocks.DEEPSLATE || block == Blocks.GRASS_BLOCK || block == Blocks.SAND || block == Blocks.RED_SAND || block == Blocks.TERRACOTTA
-                || block == Blocks.SNOW || block == Blocks.ICE || block == Blocks.MYCELIUM || block == Blocks.PODZOL
+                || block == Blocks.SNOW || block == Blocks.SNOW_BLOCK || block == Blocks.ICE || block == Blocks.MYCELIUM || block == Blocks.PODZOL
                 || block == Blocks.DARK_OAK_LEAVES || block == Blocks.JUNGLE_LEAVES
                 || block == Blocks.END_STONE || block == Blocks.BEDROCK
                 || block == Blocks.OBSIDIAN || block == Blocks.COBBLESTONE;
     }
 
+    /**
+     * The floor of basalt deltas. Bastions are made of the same blocks, so these are only safe in that biome.
+     */
+    static boolean isDeltaFloor(Block block) {
+        return block == Blocks.BASALT || block == Blocks.BLACKSTONE;
+    }
+
     private boolean isSafeBlock(BlockPos pos) {
-        return isSafeBlock(ctx.world().getBlockState(pos).getBlock());
+        Block block = ctx.world().getBlockState(pos).getBlock();
+        return isSafeBlock(block) || (isDeltaFloor(block) && ctx.world().getBiome(pos).is(Biomes.BASALT_DELTAS));
+    }
+
+    /**
+     * Basalt deltas are full of small lava pools, and we slide a block or two when landing.
+     */
+    static boolean isDeltaFloorNearLava(BlockGetter world, BlockPos pos) {
+        boolean deltaFloor = false;
+        boolean lava = false;
+        for (BlockPos near : BlockPos.betweenClosed(pos.offset(-3, -1, -3), pos.offset(3, 1, 3))) {
+            BlockState state = world.getBlockState(near);
+            lava |= MovementHelper.isLava(state);
+            // the nine blocks we land on
+            deltaFloor |= near.getY() == pos.getY() && near.distChessboard(pos) <= 1 && isDeltaFloor(state.getBlock());
+        }
+        return deltaFloor && lava;
     }
 
     private boolean isAtEdge(BlockPos pos) {
@@ -1081,8 +1108,8 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
             checkedSpots.add(mut.asLong());
             Block block = ctx.world().getBlockState(mut).getBlock();
 
-            if (isSafeBlock(block)) {
-                if (!isAtEdge(mut)) {
+            if (isSafeBlock(mut)) {
+                if (!isAtEdge(mut) && !isDeltaFloorNearLava(ctx.world(), mut)) {
                     return new BetterBlockPos(mut);
                 }
                 return null;
