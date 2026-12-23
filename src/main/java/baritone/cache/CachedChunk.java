@@ -155,7 +155,7 @@ public final class CachedChunk {
 
     public final long cacheTimestamp;
 
-    CachedChunk(int x, int z, int height, BitSet data, BlockState[] overview, Map<String, List<BlockPos>> specialBlockLocations, long cacheTimestamp) {
+    CachedChunk(int x, int z, int minY, int height, BitSet data, BlockState[] overview, Map<String, List<BlockPos>> specialBlockLocations, long cacheTimestamp) {
         this.size = size(height);
         this.sizeInBytes = sizeInBytes(size);
         validateSize(data);
@@ -172,7 +172,7 @@ public final class CachedChunk {
             this.special = null;
         } else {
             this.special = new Int2ObjectOpenHashMap<>();
-            setSpecial();
+            setSpecial(minY);
         }
         calculateHeightMap();
     }
@@ -192,10 +192,11 @@ public final class CachedChunk {
         return size / 8;
     }
 
-    private final void setSpecial() {
+    // everything in here counts y from the bottom of the world, only the special block locations have the real one
+    private final void setSpecial(int minY) {
         for (Map.Entry<String, List<BlockPos>> entry : specialBlockLocations.entrySet()) {
             for (BlockPos pos : entry.getValue()) {
-                special.put(getPositionIndex(pos.getX(), pos.getY(), pos.getZ()), entry.getKey());
+                special.put(getPositionIndex(pos.getX(), pos.getY() - minY, pos.getZ()), entry.getKey());
             }
         }
     }
@@ -226,10 +227,10 @@ public final class CachedChunk {
                 // nether roof is always unbreakable
                 return Blocks.BEDROCK.defaultBlockState();
             }
-            if (y < -59 && dimension.natural()) {
-                // solid blocks below 5 are commonly bedrock
+            if (y < 5 && dimension.natural()) {
+                // the bottom 5 layers are commonly bedrock
                 // however, returning bedrock always would be a little yikes
-                // discourage paths that include breaking blocks below 5 a little more heavily just so that it takes paths breaking what's known to be stone (at 5 or above) instead of what could maybe be bedrock (below 5)
+                // discourage paths that include breaking blocks down there a little more heavily just so that it takes paths breaking what's known to be stone instead of what could maybe be bedrock
                 return Blocks.OBSIDIAN.defaultBlockState();
             }
         }
