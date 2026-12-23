@@ -296,6 +296,9 @@ the elytra code), that one is used.
   finding nothing. Nylium, snow blocks and the floor of basalt deltas away from lava count as landing spots. If
   there's no path while gliding it asks for one again. An inventory swap that has to wait until we stand still no
   longer stops the steering.
+  While a path search has the terrain locked, up to three seconds, it keeps steering at what it steered at last
+  instead of flying wherever the camera points, and a solver that doesn't stop can't freeze the next `#elytra`.
+  Out of lava it lets go of jump before each try to open the elytra, which only opens on a new press.
 - **Settings.** An empty list stays empty after a restart, and setting names work with the system set to
   Turkish.
 - **Cache.** Chests, ladders and cobwebs in cached overworld chunks are at their real height, and so is
