@@ -517,6 +517,8 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
             final boolean canStartFlying = ctx.player().getDeltaMovement().y < -0.377
                     && !isSafeToCancel
                     && executor != null
+                    // a path that starts in its goal has no movements at all
+                    && executor.getPosition() < executor.getPath().movements().size()
                     && executor.getPath().movements().get(executor.getPosition()) instanceof MovementFall;
 
             if (canStartFlying) {
