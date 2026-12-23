@@ -23,6 +23,7 @@ import baritone.api.pathing.goals.GoalBlock;
 import baritone.api.utils.BetterBlockPos;
 import baritone.api.utils.Helper;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.ChatFormatting;
@@ -65,13 +66,10 @@ public class GuiClick extends Screen implements Helper {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor grapics, int mouseX, int mouseY, float partialTicks) {
-        double mx = mc.mouseHandler.xpos();
-        double my = mc.mouseHandler.ypos();
-
-        my = mc.getWindow().getScreenHeight() - my;
-        my *= mc.getWindow().getHeight() / (double) mc.getWindow().getScreenHeight();
-        mx *= mc.getWindow().getWidth() / (double) mc.getWindow().getScreenWidth();
+    public void extractRenderState(GuiGraphicsExtractor grapics) {
+        Window window = mc.getWindow();
+        double mx = mc.mouseHandler.getScaledXPos(window) * window.getWidth() / window.getGuiScaledWidth();
+        double my = window.getHeight() - mc.mouseHandler.getScaledYPos(window) * window.getHeight() / window.getGuiScaledHeight();
         Vec3 near = toWorld(mx, my, 1);
         Vec3 far = toWorld(mx, my, 0); // "Use 0.945 that's what stack overflow says" - leijurv
 
@@ -88,7 +86,7 @@ public class GuiClick extends Screen implements Helper {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor grapics, int mouseX, int mouseY, float partialTicks) {
+    public void extractBackground(GuiGraphicsExtractor grapics) {
         // Prevent default background rendering
     }
 

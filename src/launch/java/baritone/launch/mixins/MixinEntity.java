@@ -22,7 +22,9 @@ import baritone.api.IBaritone;
 import baritone.api.Settings;
 import baritone.api.event.events.RotationMoveEvent;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.material.Fluid;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -74,10 +76,10 @@ public class MixinEntity {
             method = "updateSwimming",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/world/entity/Entity;isUnderWater()Z"
+                    target = "Lnet/minecraft/world/entity/Entity;isEyeInFluid(Lnet/minecraft/tags/TagKey;)Z"
             )
     )
-    private boolean allowSwimStart(Entity self) {
+    private boolean allowSwimStart(Entity self, TagKey<Fluid> swimmable) {
         // vanilla only latches the swim state once the eye is underwater, which at the surface means
         // bobbing around waiting for gravity (water sink speed is 0.005/tick, it takes forever).
         // while baritone is actively swimming, pretend the eye is already under so the swim state
@@ -90,6 +92,6 @@ public class MixinEntity {
                 return true;
             }
         }
-        return self.isUnderWater();
+        return self.isEyeInFluid(swimmable);
     }
 }

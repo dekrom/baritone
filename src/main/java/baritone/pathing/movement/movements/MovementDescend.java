@@ -217,7 +217,7 @@ public class MovementDescend extends Movement {
                 return false;
             }
             if (reachedMinimum && context.hasWaterBucket && unprotectedFallHeight <= context.maxFallHeightBucket + 1) {
-                if (ontoBlock.getBlock() instanceof LiquidBlockContainer && ((LiquidBlockContainer) ontoBlock.getBlock()).canPlaceLiquid(null, EmptyBlockGetter.INSTANCE, BlockPos.ZERO, ontoBlock, Fluids.WATER)) {
+                if (ontoBlock.getBlock() instanceof LiquidBlockContainer && ((LiquidBlockContainer) ontoBlock.getBlock()).canPlaceLiquid(null, EmptyBlockGetter.INSTANCE, BlockPos.ZERO, ontoBlock, Fluids.WATER.getSource())) {
                     return false; // the water would go into this block instead of on top of it
                 }
                 res.x = destX;
