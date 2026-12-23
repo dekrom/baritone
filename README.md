@@ -104,11 +104,12 @@ world stops matching the path.
   the rotation the movement packet will, and the solver assumes a rocket it has just lit is burning
   instead of planning an unboosted glide into the nearest wall while the entity is in transit. A
   takeoff the server refuses is reported as such.
-- **Lava.** An elytra opens in lava but does nothing there — vanilla moves you by the fluid rules
+- **Lava.** An elytra stays open in lava but does nothing there — vanilla moves you by the fluid rules
   — so the rocket is the only thrust, and it was aimed at a path that leads through the pond's wall
   while the landing logic asked for a new path from inside the pool twenty times a second. In lava
-  the process now swims up, opens the elytra, aims straight up and lights rockets until it is out;
-  the landing search waits.
+  the process now swims up, opens the elytra once it bobs out of the top (26.3 doesn't open one in
+  lava), and if it sinks back in, aims straight up and lights rockets until it is out; the landing
+  search waits.
 - **Unfinished segments.** A recomputation around an obstacle that ran out of time short of its
   rejoin node had the old path stitched on anyway, leaving a blind jump through whatever lay
   between; every recomputation ended the same way, and the solver circled next to a path drawn
@@ -266,6 +267,9 @@ the elytra code), that one is used.
   finding nothing. Nylium, snow blocks and the floor of basalt deltas away from lava count as landing spots. If
   there's no path while gliding it asks for one again. An inventory swap that has to wait until we stand still no
   longer stops the steering.
+  While a path search has the terrain locked, up to three seconds, it keeps steering at what it steered at last
+  instead of flying wherever the camera points, and a solver that doesn't stop can't freeze the next `#elytra`.
+  26.3 no longer opens an elytra in lava at all: it now swims up and opens it on the way out of the top.
 - **Settings.** An empty list stays empty after a restart, and setting names work with the system set to
   Turkish.
 - **Cache.** Chests, ladders and cobwebs in cached overworld chunks are at their real height, and so is
