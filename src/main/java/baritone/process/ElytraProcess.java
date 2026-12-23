@@ -1096,6 +1096,8 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
         final boolean useHeightmap = ctx.player().getY() > ctx.world().getHeight(Heightmap.Types.MOTION_BLOCKING, start.getX(), start.getZ());
         if (this.landingSearchState == null || !this.landingSearchState.isCompatible(start, useHeightmap)) {
             this.landingSearchState = new LandingSearchState(start, this.behavior.destination, useHeightmap);
+            // the end of the path is as close to a solid destination as we can fly, look there before looking below us
+            this.landingSearchState.updateStartPosition(this.behavior.pathManager.path.getLast());
         } else {
             this.landingSearchState.updateStartPosition(start);
         }
