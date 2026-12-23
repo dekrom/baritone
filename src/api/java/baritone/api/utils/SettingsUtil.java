@@ -263,6 +263,9 @@ public class SettingsUtil {
                 Type elementType = ((ParameterizedType) type).getActualTypeArguments()[0];
                 Parser parser = Parser.getParser(elementType);
 
+                if (((List<?>) value).isEmpty()) {
+                    return ","; // nothing at all would not be a valid line in the settings file
+                }
                 return ((List<?>) value).stream()
                         .map(o -> parser.toString(elementType, o))
                         .collect(Collectors.joining(","));
