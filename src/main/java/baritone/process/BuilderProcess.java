@@ -1040,7 +1040,14 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
                 .getStateForPlacement(
                     new BlockPlaceContext(
                         new UseOnContext(ctx.world(), ctx.player(), InteractionHand.MAIN_HAND, stack, new BlockHitResult(new Vec3(ctx.player().position().x, ctx.player().position().y, ctx.player().position().z), Direction.UP, ctx.playerFeet(), false)) {}
-                    )
+                    ) {{
+                        // don't add candles, snow layers etc. to the ones we're standing in, we want to know what a new block would look like
+                        // vines are fine, they give back the one we're in when there's no side to add
+                        BlockState feet = ctx.world().getBlockState(ctx.playerFeet());
+                        if (feet.is(((BlockItem) stack.getItem()).getBlock()) && !feet.is(Blocks.VINE)) {
+                            replaceClicked = false;
+                        }
+                    }}
                 );
             if (itemState != null) {
                 result.add(itemState);
