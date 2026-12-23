@@ -66,6 +66,9 @@ public final class InventoryBehavior extends Behavior implements Helper {
             return;
         }
         ticksSinceLastInventoryMove++;
+        if (!canComeToAHalt()) {
+            return;
+        }
         if (baritone.getPathingBehavior().isPathing()) {
             if (firstValidThrowaway() >= 9) { // aka there are none on the hotbar, but there are some in main inventory
                 requestSwapWithHotBar(firstValidThrowaway(), 8);
@@ -110,6 +113,11 @@ public final class InventoryBehavior extends Behavior implements Helper {
             return OptionalInt.empty();
         }
         return OptionalInt.of(candidates.get(new Random().nextInt(candidates.size())));
+    }
+
+    private boolean canComeToAHalt() {
+        // never while gliding, and asking anyway would pause the elytra process, which is what steers us
+        return !Baritone.settings().inventoryMoveOnlyIfStationary.value || !ctx.player().isFallFlying();
     }
 
     private boolean requestSwapWithHotBar(int inInventory, int inHotbar) {
@@ -228,6 +236,9 @@ public final class InventoryBehavior extends Behavior implements Helper {
             for (int i = 9; i < 36; i++) {
                 if (desired.test(inv.get(i))) {
                     if (select) {
+                        if (!canComeToAHalt()) {
+                            return false;
+                        }
                         requestSwapWithHotBar(i, 7);
                         p.getInventory().setSelectedSlot(7);
                     }
