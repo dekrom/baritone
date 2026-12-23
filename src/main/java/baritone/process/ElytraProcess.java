@@ -884,7 +884,7 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
         this.pathTo((new BlockPos(x, y, z)));
     }
 
-    private boolean isSupportedPos(BlockPos pos) {
+    public boolean isSupportedPos(BlockPos pos) {
         final boolean isNether = ctx.world().dimension() == Level.NETHER;
         final int minY = ctx.world().dimensionType().minY();
         final int maxY = (isNether && !Baritone.settings().elytraAllowAboveRoof.value) ? 127 : Math.min(minY + 384, ctx.world().dimensionType().height() + minY);
