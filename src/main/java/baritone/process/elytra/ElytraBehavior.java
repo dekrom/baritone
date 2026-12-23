@@ -90,6 +90,10 @@ public final class ElytraBehavior implements Helper {
 
     private static final int FIREWORK_COOLDOWN_TICKS = 10;
     /**
+     * Flying ticks between two attempts at a path while we have none. A search that fails can take 3 seconds.
+     */
+    private static final int EMPTY_PATH_RETRY_TICKS = 40;
+    /**
      * Remaining cool-down ticks between firework usage
      */
     private int remainingFireworkTicks;
@@ -159,6 +163,8 @@ public final class ElytraBehavior implements Helper {
         private int maxPlayerNear;
         private int ticksNearUnchanged;
         private int playerNear;
+        private int emptyPathRetryTicks;
+        private boolean saidNoPath; // on this flight
 
         public PathManager() {
             // lol imagine initializing fields normally
@@ -197,6 +203,7 @@ public final class ElytraBehavior implements Helper {
 
         public CompletableFuture<Void> pathToDestination(final BlockPos from) {
             final long start = System.nanoTime();
+            this.recalculating = true;
             return this.path0(from, destinationFixed(), UnaryOperator.identity())
                     .thenRun(() -> {
                         process.onPathCalculationSuccess();
@@ -212,13 +219,32 @@ public final class ElytraBehavior implements Helper {
                         if (ex != null) {
                             final Throwable cause = ex.getCause();
                             if (cause instanceof PathCalculationException) {
-                                logDirect("Failed to compute path to destination");
+                                if (this.saidNoPath) {
+                                    logVerbose("Failed to compute path to destination");
+                                } else {
+                                    logDirect("Failed to compute path to destination");
+                                    this.saidNoPath = true;
+                                }
+                                repackNearPlayer("path computation failed");
                                 process.onPathCalculationFailure();
                             } else {
                                 logUnhandledException(cause);
                             }
                         }
                     });
+        }
+
+        /**
+         * The path to the destination is only asked for once, when we engage or take off. If that failed there is
+         * nothing to fly along and nothing else that would ask again, so do it from wherever we have glided to.
+         */
+        private void retryEmptyPath() {
+            if (this.recalculating || --this.emptyPathRetryTicks > 0 || !process.isSupportedPos(ctx.playerFeet())) {
+                return;
+            }
+            this.emptyPathRetryTicks = EMPTY_PATH_RETRY_TICKS;
+            logVerbose("Flying without a path, calculating one");
+            this.pathToDestination();
         }
 
         public CompletableFuture<Void> pathRecalcSegment(final OptionalInt upToIncl) {
@@ -592,6 +618,9 @@ public final class ElytraBehavior implements Helper {
     }
 
     public void onTick() {
+        if (!ctx.player().isFallFlying()) {
+            this.pathManager.saidNoPath = false;
+        }
         if (npfContext.tryAcquireReadLock()) {
             try {
                 this.onTick0();
@@ -679,6 +708,7 @@ public final class ElytraBehavior implements Helper {
     public void tick() {
         final boolean inLava = ctx.player().isInLava();
         if (this.pathManager.getPath().isEmpty() && !inLava) {
+            this.pathManager.retryEmptyPath();
             return;
         }
         trySwapElytra();
