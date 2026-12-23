@@ -385,10 +385,12 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
         locs = prune(ctx, locs, filter, max, blacklist, dropped);
 
         if (!untracked.isEmpty() || (Baritone.settings().extendCacheOnThreshold.value && locs.size() < max)) {
+            // most ores aren't exposed, and the scan returns the same ones every time, so look at more than we keep
+            int scanMax = Baritone.settings().allowOnlyExposedOres.value ? (int) Math.min(max * 16L, Integer.MAX_VALUE) : max;
             locs.addAll(BaritoneAPI.getProvider().getWorldScanner().scanChunkRadius(
                     ctx.getBaritone().getPlayerContext(),
                     filter,
-                    max,
+                    scanMax,
                     10,
                     32
             )); // maxSearchRadius is NOT sq
