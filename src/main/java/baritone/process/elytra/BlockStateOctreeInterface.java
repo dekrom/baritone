@@ -59,6 +59,9 @@ public final class BlockStateOctreeInterface {
             this.prevChunkZ = chunkZ;
             this.chunkPtr = NetherPathfinder.getChunkOrDefault(this.contextPtr, chunkX, chunkZ, true);
         }
+        if (this.chunkPtr == 0) {
+            return true; // there was no memory for this chunk
+        }
         return Octree.getBlock(this.chunkPtr, x & 0xF, adjustedY, z & 0xF);
     }
 }

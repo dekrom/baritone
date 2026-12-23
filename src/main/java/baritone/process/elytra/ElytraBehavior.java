@@ -94,6 +94,11 @@ public final class ElytraBehavior implements Helper {
      */
     private static final int EMPTY_PATH_RETRY_TICKS = 40;
     /**
+     * How long the solver thread gets to stop. A native raytrace ignores the interrupt, and nothing can engage again
+     * before the teardown is through.
+     */
+    private static final long SOLVER_TEARDOWN_TIMEOUT_MS = 6000;
+    /**
      * Remaining cool-down ticks between firework usage
      */
     private int remainingFireworkTicks;
@@ -124,6 +129,10 @@ public final class ElytraBehavior implements Helper {
     private final ExecutorService solverExecutor;
     private Future<Solution> solver;
     private Solution pendingSolution;
+    /**
+     * What we steered with last, for the ticks in which a path search has the lock
+     */
+    private Solution lastSolution;
     private boolean solveNextTick;
 
     private long timeLastCacheCull = 0L;
@@ -141,7 +150,12 @@ public final class ElytraBehavior implements Helper {
         this.process = process;
         this.destination = new BetterBlockPos(destination);
         this.appendDestination = appendDestination;
-        this.solverExecutor = Executors.newSingleThreadExecutor();
+        this.solverExecutor = Executors.newSingleThreadExecutor(r -> {
+            // one that didn't stop in time must not keep the game from closing
+            final Thread thread = new Thread(r, "Baritone elytra solver");
+            thread.setDaemon(true);
+            return thread;
+        });
 
         this.npfContext = npf;
 
@@ -328,6 +342,7 @@ public final class ElytraBehavior implements Helper {
             this.playerNear = 0;
             this.ticksNearUnchanged = 0;
             this.maxPlayerNear = 0;
+            ElytraBehavior.this.lastSolution = null;
         }
 
         private void setPath(final UnpackedSegment segment) {
@@ -611,16 +626,20 @@ public final class ElytraBehavior implements Helper {
         }
         this.solverExecutor.shutdown();
         try {
-            while (!this.solverExecutor.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS)) {}
+            if (!this.solverExecutor.awaitTermination(SOLVER_TEARDOWN_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+                logVerbose("The elytra solver did not stop, going on without it");
+            }
         } catch (InterruptedException e) {
-            e.printStackTrace();
+            Thread.currentThread().interrupt();
         }
     }
 
     public void onTick() {
         if (!ctx.player().isFallFlying()) {
             this.pathManager.saidNoPath = false;
+            this.lastSolution = null;
         }
+        this.tickFireworkTimers();
         if (npfContext.tryAcquireReadLock()) {
             try {
                 this.onTick0();
@@ -632,6 +651,28 @@ public final class ElytraBehavior implements Helper {
         if ((now - this.timeLastCacheCull) / 1000 > Baritone.settings().elytraTimeBetweenCacheCullSecs.value) {
             npfContext.queueCacheCulling(ctx.player().chunkPosition().x, ctx.player().chunkPosition().z, Baritone.settings().elytraCacheCullDistance.value);
             this.timeLastCacheCull = now;
+        }
+    }
+
+    /**
+     * These count real time, so they don't wait for the lock
+     */
+    private void tickFireworkTimers() {
+        // Certified mojang employee incident
+        if (this.remainingFireworkTicks > 0) {
+            this.remainingFireworkTicks--;
+            if (this.remainingFireworkTicks == 0 && !this.fireworkSeenSinceLit) {
+                logVerbose("the rocket lit " + FIREWORK_COOLDOWN_TICKS + " ticks ago never showed up, the server ignored it");
+            }
+        }
+        if (this.remainingSetBackTicks > 0) {
+            this.remainingSetBackTicks--;
+        }
+        if (this.getAttachedFirework().isPresent()) {
+            this.fireworkSeenSinceLit = true;
+        } else if (this.remainingFireworkTicks <= 0) {
+            // nothing burning, and nothing lit recently enough for its entity to still be on its way from the server
+            this.minimumBoostTicks = 0;
         }
     }
 
@@ -655,23 +696,6 @@ public final class ElytraBehavior implements Helper {
         }
 
         tickInventoryTransactions();
-
-        // Certified mojang employee incident
-        if (this.remainingFireworkTicks > 0) {
-            this.remainingFireworkTicks--;
-            if (this.remainingFireworkTicks == 0 && !this.fireworkSeenSinceLit) {
-                logVerbose("the rocket lit " + FIREWORK_COOLDOWN_TICKS + " ticks ago never showed up, the server ignored it");
-            }
-        }
-        if (this.remainingSetBackTicks > 0) {
-            this.remainingSetBackTicks--;
-        }
-        if (this.getAttachedFirework().isPresent()) {
-            this.fireworkSeenSinceLit = true;
-        } else if (this.remainingFireworkTicks <= 0) {
-            // nothing burning, and nothing lit recently enough for its entity to still be on its way from the server
-            this.minimumBoostTicks = 0;
-        }
 
         // Reset rendered elements
         this.clearLines.clear();
@@ -746,6 +770,7 @@ public final class ElytraBehavior implements Helper {
             return;
         }
 
+        this.lastSolution = inLava ? null : solution; // straight up is no way to go on once we're out
         baritone.getLookBehavior().updateTarget(solution.rotation, false);
 
         if (!solution.solvedPitch) {
@@ -762,6 +787,20 @@ public final class ElytraBehavior implements Helper {
                 solution.forceUseFirework || inLava,
                 inLava
         );
+    }
+
+    /**
+     * A path search has the lock for up to 3 seconds, and there's no solving without it. Keep steering at what we
+     * steered at last. No fireworks: they'd push us off the line that was checked for that.
+     */
+    public void tickWithoutLock() {
+        if (ctx.player().isInLava()) {
+            // same as in tick, straight up is the way out
+            baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, true);
+            baritone.getLookBehavior().updateTarget(new Rotation(ctx.playerRotations().getYaw(), -90), false);
+        } else if (this.lastSolution != null && !this.landingMode) { // while landing the process aims at the landing spot itself
+            baritone.getLookBehavior().updateTarget(this.lastSolution.rotation, false);
+        }
     }
 
     public void onPostTick(TickEvent event) {
