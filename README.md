@@ -210,7 +210,6 @@ of it in the form 26.2 flies.
 
 ### Pathfinding correctness
 
-- Falls were charged one tick of gravity that never happens, because `velocity(0)` is zero.
 - Descending onto a block counted one block of fall too many; the fall ends on top of the block.
 - `GoalRunAway` folded its bounding box's max corner against the running minimum, so with more than
   one position the box collapsed towards the minimum corner.
@@ -219,12 +218,9 @@ of it in the form 26.2 flies.
 - Waterlogged fences, walls, panes, bars, stairs and leaves were treated as plain water and walked
   into.
 - `fullyPassable` listed the blocks you cannot jump through one at a time, so powder snow, honey,
-  berry bushes, dripstone and anything in `blocksToAvoid` were considered jumpable. The hitbox is
+  berry bushes and anything in `blocksToAvoid` were considered jumpable. The hitbox is
   the same width in the air as on the ground.
 - A diagonal's second corner was tested for lava but its magma check read the first corner again.
-- `backtrackCostFavoringCoefficient` at 0 or below produced a non-positive action cost, which A\*
-  rejects, failing the whole calculation instead of favoring nothing.
-- `GoalGetToBlock` reported an ETA that never counted down to zero.
 - `GoalNear` and `GoalRunAway` squared `int` coordinate differences, which overflow: a point 65,536
   blocks away could satisfy a two-block `GoalNear`. `GoalRunAway` also truncated its radius and
   threw when hashed without a y constraint.
@@ -273,6 +269,43 @@ of it in the form 26.2 flies.
   of the same change, below.)
 - **`#mine` stopped picking up items.** Upstream's #5058 resolved loot tables through the client's
   registries, which never contain them, so every block had no drops. Reverted, as upstream did.
+
+### Walking, mining, farming and building
+
+Bugs found by going through upstream's open issues against this code. Most of these exist upstream too. Where
+upstream has merged a fix of its own by 2026-12-22 (#5207, #5208, #5212, #5215 to #5218, and `93bbef803` outside
+the elytra code), that one is used.
+
+- **Walking.** Mud can be walked on, and bottom slabs climbed from mud and soul sand. Pillaring works while
+  standing in tall grass. Wither roses are avoided. A door that blocks the end of a diagonal is noticed.
+  Wading costs about what it takes, so paths prefer land again. With `allowWalkOnMagmaBlocks`, it also
+  sneaks while mining its way off the magma.
+- **Bucket falls.** The water is placed while sneaking, so landing on a crafting table or a furnace no
+  longer opens it, falls aren't planned onto blocks that would take the water in, and only water a bucket
+  can hold is picked up again.
+- **Clicking.** Placing uses the rotation Baritone is aiming with, also with `freeLook` on, a failed or
+  successful use ends the click the way it does in the game, and a block that is being mined is let go of
+  when Baritone stops.
+- **`#mine`** keeps exploring after the last known ore, stops hitting a block that turned into something
+  else, releases the mouse when it is done, doesn't lose ores at the edge of its reach, and with
+  `allowOnlyExposedOres` looks further than the first few hidden ones.
+- **`#goto <block>`** looks for the block again while it is exploring.
+- **`#farm`.** Only blocks with work to do count towards `farmMaxScanSize`, so ripe crops behind a field that
+  is still growing are found. `#farm <range>` stays in its range when it picks up drops, and drops on
+  soul sand are picked up.
+- **Builder.** Blocks that can't be broken are left alone instead of being clicked forever. Standing in
+  candles or snow layers no longer makes it think those are missing. Positions that were wrong when their
+  chunk unloaded are looked at again.
+- **Elytra.** With a goal inside a solid block the landing search starts at the end of the path instead of
+  finding nothing. Nylium, snow blocks and the floor of basalt deltas away from lava count as landing spots. If
+  there's no path while gliding it asks for one again. An inventory swap that has to wait until we stand still no
+  longer stops the steering.
+- **Settings.** An empty list stays empty after a restart, and setting names work with the system set to
+  Turkish.
+- **Cache.** Chests, ladders and cobwebs in cached overworld chunks are at their real height, and so is
+  the extra cost near bedrock.
+- **Rendering.** The beam over an XZ goal covers the whole height of the world, also when seen from high up.
+- **API.** `BlockChangeEvent` is also sent when a single block changes, not only for updates of several.
 
 ### Later upstream
 
