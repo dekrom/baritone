@@ -15,6 +15,7 @@
   <img src="https://img.shields.io/badge/MC-26.1-brightgreen.svg" alt="26.1"/>
   <img src="https://img.shields.io/badge/MC-26.2-brightgreen.svg" alt="26.2"/>
   <img src="https://img.shields.io/badge/MC-26.3-brightgreen.svg" alt="26.3"/>
+  <img src="https://img.shields.io/badge/MC-26.4-brightgreen.svg" alt="26.4"/>
 </p>
 
 A Minecraft pathfinder bot. This is a fork of [Baritone](https://github.com/cabaletta/baritone) by
@@ -38,6 +39,7 @@ existed on one of them.
 | 26.1      | [`26.1`](https://github.com/dekrom/baritone/tree/26.1)       | 25   | `v<version>-26.1`    |
 | 26.2      | [`26.2`](https://github.com/dekrom/baritone/tree/26.2)       | 25   | `v<version>-26.2`    |
 | 26.3      | [`26.3`](https://github.com/dekrom/baritone/tree/26.3)       | 25   | `v<version>-26.3`    |
+| 26.4      | [`26.4`](https://github.com/dekrom/baritone/tree/26.4)       | 25   | `v<version>-26.4`    |
 
 Each Minecraft version has its own branch and its own release. Fabric only.
 
@@ -206,7 +208,7 @@ world stops matching the path.
   before the cheap checks that almost always decide the outcome; `PathExecutor` built a whole
   `CalculationContext` per tick to read two fields off it.
 
-### 26.2 and 26.3 only
+### 26.2 and later only
 
 - Nether pathfinder chunk packing wrote solid sections as air, so `#elytra` planned paths straight
   through terrain. The 26.2 port had replaced the removed `LevelChunkSection.SECTION_SIZE` (4096,
@@ -334,7 +336,7 @@ wherever the two meet. New settings are off unless a default is given.
   `#tunnel` parses its arguments, `#eta` uses fitting units, `#sel` pastes from the clipboard under
   the right name, tab completion finds modded ids typed without a namespace, `GuiClick` stops
   highlighting over the void, `VarInt` serialises correctly, the explore filter file is closed after
-  reading, and `GoalAxis.equals(null)` returns false. On 26.3 the render staging buffers are
+  reading, and `GoalAxis.equals(null)` returns false. From 26.3 on the render staging buffers are
   finished once per frame rather than after every overlay.
 
 Upstream has also replaced the native nether-pathfinder with a Java port. This fork still flies on
