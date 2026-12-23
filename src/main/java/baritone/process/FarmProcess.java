@@ -421,9 +421,9 @@ public final class FarmProcess extends BaritoneProcessHelper implements IFarmPro
         for (Entity entity : ctx.entities()) {
             if (entity instanceof ItemEntity && entity.onGround()) {
                 ItemEntity ei = (ItemEntity) entity;
-                if (PICKUP_DROPPED.contains(ei.getItem().getItem())) {
-                    // +0.1 because of farmland's 0.9375 dummy height lol
-                    goalz.add(new GoalBlock(new BetterBlockPos(entity.position().x, entity.position().y + 0.1, entity.position().z)));
+                BlockPos feet = feetAtDrop(entity.position());
+                if (PICKUP_DROPPED.contains(ei.getItem().getItem()) && isDropInRange(feet, center, range)) {
+                    goalz.add(new GoalBlock(feet));
                 }
             }
         }
@@ -439,6 +439,19 @@ public final class FarmProcess extends BaritoneProcessHelper implements IFarmPro
             return new PathingCommand(null, PathingCommandType.REQUEST_PAUSE);
         }
         return new PathingCommand(new GoalComposite(goalz.toArray(new Goal[0])), PathingCommandType.SET_GOAL_AND_PATH);
+    }
+
+    /**
+     * Where our feet are when we stand on a drop, with the offset from {@link baritone.api.utils.IPlayerContext#playerFeet}:
+     * the top of farmland is at 0.9375 and the top of soul sand at 0.875, both inside the block.
+     */
+    static BetterBlockPos feetAtDrop(Vec3 drop) {
+        return new BetterBlockPos(drop.x, drop.y + 0.1251, drop.z);
+    }
+
+    static boolean isDropInRange(BlockPos feet, BlockPos center, int range) {
+        // drops of the outermost crops can end up just outside, and any distance below
+        return range == 0 || feet.atY(center.getY()).distSqr(center) <= (range + 2.0) * (range + 2.0);
     }
 
     @Override
