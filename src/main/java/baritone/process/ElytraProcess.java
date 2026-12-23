@@ -406,6 +406,9 @@ public class ElytraProcess extends BaritoneProcessHelper implements IBaritonePro
                 } finally {
                     this.behavior.npfContext.releaseReadLock();
                 }
+            } else {
+                // a tick that doesn't steer flies wherever the free look camera points
+                behavior.tickWithoutLock();
             }
             if (this.takeoffBoostPending) {
                 // a takeoff boost that couldn't be used the moment the elytra opened. after behavior.tick() so

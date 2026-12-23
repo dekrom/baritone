@@ -143,6 +143,9 @@ public final class NetherPathfinderContext implements IElytraPathFinder {
                 writeLock.lock();
                 try {
                     long ptr = NetherPathfinder.allocateAndInsertChunk(this.context, chunk.getPos().x(), chunk.getPos().z());
+                    if (ptr == 0) {
+                        return; // out of memory, writing to it would crash the game
+                    }
                     writeChunkData(chunk, ptr);
                 } finally {
                     writeLock.unlock();
@@ -360,7 +363,7 @@ public final class NetherPathfinderContext implements IElytraPathFinder {
             // runs to its own timeout. Bound the wait: a wedged native call must not pin this teardown
             // forever, because that never releases npfSema and silently kills every later engage.
             terminated = this.readExecutor.awaitTermination(TEARDOWN_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-                    & this.writeExecutor.awaitTermination(TEARDOWN_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+                    && this.writeExecutor.awaitTermination(TEARDOWN_TIMEOUT_MS, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             terminated = false;
@@ -377,7 +380,16 @@ public final class NetherPathfinderContext implements IElytraPathFinder {
 
         // The executors are drained, but the solver and render threads still raytrace through this
         // context; the write lock keeps freeContext from pulling the memory out from under them.
-        writeLock.lock();
+        try {
+            if (!writeLock.tryLock(TEARDOWN_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+                this.destroyed = true; // a reader is stuck, leak the context like above
+                return;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            this.destroyed = true;
+            return;
+        }
         try {
             this.destroyed = true;
             NetherPathfinder.freeContext(this.context);
