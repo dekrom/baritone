@@ -102,7 +102,7 @@ public class TabCompleteHelper {
         return append(
                 Stream.of(num.getEnumConstants())
                         .map(Enum::name)
-                        .map(String::toLowerCase)
+                        .map(s -> s.toLowerCase(Locale.US))
         );
     }
 
@@ -143,7 +143,7 @@ public class TabCompleteHelper {
         return prepend(
                 Stream.of(num.getEnumConstants())
                         .map(Enum::name)
-                        .map(String::toLowerCase)
+                        .map(s -> s.toLowerCase(Locale.US))
         );
     }
 
